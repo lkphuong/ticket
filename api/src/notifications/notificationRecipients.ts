@@ -11,7 +11,8 @@ export interface RecipientDraft {
 // Pre-loaded members so recipient resolution never touches the database
 export interface MemberDirectory {
   findByName(name: string): DbMember | undefined
-  findHead(department: string): DbMember | undefined
+  // A department may have several heads, and one head may lead several departments
+  findHeads(department: string): DbMember[]
 }
 
 export interface DirectoryKeys {
@@ -36,7 +37,7 @@ function describe(ticket: Ticket, suffix = ''): string {
   return `[${ticket.code}] ${ticket.title}${suffix}`
 }
 
-// Notifies the receiving head and the assignee, skipping the actor and never addressing the same person twice
+// Notifies the receiving heads and the assignee, skipping the actor and never addressing the same person twice
 function headAndAssignee(
   ticket: Ticket,
   directory: MemberDirectory,
@@ -45,18 +46,24 @@ function headAndAssignee(
   body: string,
 ): RecipientDraft[] {
   const recipients: RecipientDraft[] = []
-  const head = directory.findHead(ticket.toDepartment)
-  if (head && head.username !== actorUsername) recipients.push({ username: head.username, title, body })
+  const heads = directory.findHeads(ticket.toDepartment).filter((head) => head.username !== actorUsername)
+  for (const head of heads) recipients.push({ username: head.username, title, body })
 
   const assignee = ticket.assigneeName ? directory.findByName(ticket.assigneeName) : undefined
-  if (assignee && assignee.username !== actorUsername && assignee.username !== head?.username) {
+  if (assignee && assignee.username !== actorUsername && !heads.some((head) => head.username === assignee.username)) {
     recipients.push({ username: assignee.username, title, body })
   }
   return recipients
 }
 
 function toRecipient(member: DbMember | undefined, actorUsername: string, title: string, body: string): RecipientDraft[] {
-  return member && member.username !== actorUsername ? [{ username: member.username, title, body }] : []
+  return toRecipients(member ? [member] : [], actorUsername, title, body)
+}
+
+function toRecipients(members: readonly DbMember[], actorUsername: string, title: string, body: string): RecipientDraft[] {
+  return members
+    .filter((member) => member.username !== actorUsername)
+    .map((member) => ({ username: member.username, title, body }))
 }
 
 function resolveCommentRecipients(
@@ -79,11 +86,11 @@ export function resolveRecipients(event: TicketDomainEvent, directory: MemberDir
   const { ticket } = event
   switch (event.type) {
     case 'ticket_created':
-      return toRecipient(
-        directory.findHead(ticket.toDepartment),
+      return toRecipients(
+        directory.findHeads(ticket.toDepartment),
         event.actorUsername,
         'Ticket mới gửi đến phòng',
-        `[${ticket.code}] ${ticket.title} từ phòng ${ticket.fromDepartment}`,
+        `[${ticket.code}] ${ticket.title} từ phòng ${ticket.fromDepartment} gửi đến phòng ${ticket.toDepartment}`,
       )
     case 'ticket_assigned': {
       const assignee = ticket.assigneeName ? directory.findByName(ticket.assigneeName) : undefined
@@ -106,8 +113,8 @@ export function resolveRecipients(event: TicketDomainEvent, directory: MemberDir
     case 'comment_added':
       return resolveCommentRecipients(event, directory)
     case 'result_confirmed':
-      return toRecipient(
-        directory.findHead(ticket.fromDepartment),
+      return toRecipients(
+        directory.findHeads(ticket.fromDepartment),
         event.actorUsername,
         'Yêu cầu chờ bạn duyệt nghiệm thu',
         `[${ticket.code}] ${ticket.title} - Người gửi đánh giá: ${event.rating}/5 sao`,

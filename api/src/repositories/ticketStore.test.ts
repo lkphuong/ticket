@@ -227,7 +227,7 @@ describe('MongoTicketStore with real MongoDB engine', () => {
       expect(updatedDept.includes('Kinh doanh & Phát triển')).toBe(true)
 
       const updatedMember = await store.members.findByUsername('minhanh')
-      expect(updatedMember?.department).toBe('Kinh doanh & Phát triển')
+      expect(updatedMember?.departments).toEqual(['Kinh doanh & Phát triển'])
 
       const updatedTicket = await store.tickets.findById('22222222-2222-4222-8222-222222222999')
       expect(updatedTicket?.fromDepartment).toBe('Kinh doanh & Phát triển')

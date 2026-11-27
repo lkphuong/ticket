@@ -9,7 +9,7 @@ const tickets = buildMockTickets(now)
 
 describe('mock members', () => {
   it.each(DEPARTMENTS)('should_have_one_head_and_several_specialists_when_department_is_%s', (department) => {
-    const members = MEMBERS.filter((member) => member.department === department && !member.isExecutive)
+    const members = MEMBERS.filter((member) => member.departments.includes(department) && !member.isExecutive)
     expect(members.filter((member) => member.isDepartmentHead)).toHaveLength(1)
     expect(members.filter((member) => !member.isDepartmentHead).length).toBeGreaterThanOrEqual(2)
   })

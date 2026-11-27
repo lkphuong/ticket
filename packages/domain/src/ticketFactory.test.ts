@@ -6,8 +6,8 @@ import { validateNewTicket } from './validateNewTicket.ts'
 import { buildTicket } from './ticketFactory.ts'
 
 const now = new Date('2026-06-15T09:00:00.000Z')
-const requester: Viewer = { name: 'Nguyễn Minh Anh', department: 'Kinh doanh', isDepartmentHead: false }
-const accountingHead: Viewer = { name: 'Ngô Bích Ngọc', department: 'Kế toán', isDepartmentHead: true }
+const requester: Viewer = { name: 'Nguyễn Minh Anh', departments: ['Kinh doanh'], isDepartmentHead: false }
+const accountingHead: Viewer = { name: 'Ngô Bích Ngọc', departments: ['Kế toán'], isDepartmentHead: true }
 
 const input: NewTicketInput = {
   title: '  Hoàn ứng công tác  ',
@@ -15,6 +15,7 @@ const input: NewTicketInput = {
   purpose: 'Đóng khoản tạm ứng trước khi khóa sổ',
   expectedResult: 'Phiếu hoàn ứng được duyệt',
   priority: 'high',
+  fromDepartment: 'Kinh doanh',
   toDepartment: 'Kế toán',
   dueDate: '2026-06-20',
   attachments: [{ name: 'chung-tu.pdf', sizeKb: 120 }],
@@ -26,7 +27,7 @@ describe('creating a ticket', () => {
     expect(first.status).toBe('open')
     expect(first.title).toBe('Hoàn ứng công tác')
     expect(first.createdAt).toBe(now.toISOString())
-    expect(first.statusHistory).toEqual([{ status: 'open', at: now.toISOString(), actor: { name: requester.name, department: requester.department } }])
+    expect(first.statusHistory).toEqual([{ status: 'open', at: now.toISOString(), actor: { name: requester.name, department: 'Kinh doanh' } }])
     expect(first.id).toBe('id-1')
     expect(first.code).toBe('TCK-KT-2606-001')
   })
@@ -35,6 +36,17 @@ describe('creating a ticket', () => {
     const ticket = buildTicket(input, requester, { id: 'id-2', code: 'TCK-KT-2606-002' }, now)
     expect(filterVisibleTickets([ticket], accountingHead)).toEqual([ticket])
     expect(filterVisibleTickets([ticket], requester)).toEqual([ticket])
+  })
+
+  it('should_refuse_to_build_when_sending_department_is_missing', () => {
+    expect(() => buildTicket({ ...input, fromDepartment: '' }, requester, { id: 'id-4', code: 'TCK-KT-2606-004' }, now)).toThrow('sending department')
+  })
+
+  it('should_record_the_chosen_sending_department_when_requester_belongs_to_several', () => {
+    const multi: Viewer = { ...requester, departments: ['Kinh doanh', 'Marketing'] }
+    const ticket = buildTicket({ ...input, fromDepartment: 'Marketing' }, multi, { id: 'id-5', code: 'TCK-KT-2606-005' }, now)
+    expect(ticket.fromDepartment).toBe('Marketing')
+    expect(ticket.statusHistory?.[0].actor?.department).toBe('Marketing')
   })
 
   it('should_refuse_to_build_when_target_department_is_missing', () => {

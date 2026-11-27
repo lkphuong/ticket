@@ -18,7 +18,7 @@ function toViewer(user: UserSessionProfile): Viewer {
     id: user.id,
     username: user.username,
     name: user.name,
-    department: user.department as Department,
+    departments: [...user.departments] as Department[],
     role: user.role,
     isDepartmentHead: user.isDepartmentHead,
     avatarAttachmentId: user.avatarAttachmentId,

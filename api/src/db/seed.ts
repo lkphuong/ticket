@@ -35,7 +35,7 @@ export async function seedDatabase(store: ITicketStore, now: Date = new Date()):
       id: deterministicUuid(`member:${m.username}`),
       username: m.username,
       name: m.name,
-      department: m.department,
+      departments: [...m.departments],
       role: m.isDepartmentHead ? 'head' : 'staff',
       isDepartmentHead: m.isDepartmentHead,
       isActive: true,

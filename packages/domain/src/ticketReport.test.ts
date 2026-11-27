@@ -10,9 +10,9 @@ import { filterVisibleTickets } from './ticketVisibility.ts'
 
 const now = new Date('2026-06-15T09:00:00.000Z')
 const all = buildMockTickets(now)
-const executive: Viewer = { name: 'Nguyễn Hải Đăng', department: 'Hành chính', isDepartmentHead: false, isExecutive: true }
-const head: Viewer = { name: 'Ngô Bích Ngọc', department: 'Kế toán', isDepartmentHead: true }
-const staff: Viewer = { name: 'Lê Thu Hà', department: 'Kế toán', isDepartmentHead: false }
+const executive: Viewer = { name: 'Nguyễn Hải Đăng', departments: ['Hành chính'], isDepartmentHead: false, isExecutive: true }
+const head: Viewer = { name: 'Ngô Bích Ngọc', departments: ['Kế toán'], isDepartmentHead: true }
+const staff: Viewer = { name: 'Lê Thu Hà', departments: ['Kế toán'], isDepartmentHead: false }
 
 describe('buildDepartmentReport', () => {
   it('should_list_every_department_with_received_volume_matching_the_tickets', () => {

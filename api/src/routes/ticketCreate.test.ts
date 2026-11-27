@@ -80,7 +80,7 @@ describe('Create Ticket API', () => {
       })
 
     expect(res.status).toBe(400)
-    expect(res.body.errors.toDepartment).toBe('Phòng ban xử lý phải khác phòng ban của bạn.')
+    expect(res.body.errors.toDepartment).toBe('Phòng ban xử lý phải khác phòng ban gửi.')
   })
 
   it('should_derive_default_due_date_from_sla_when_due_date_is_omitted', async () => {

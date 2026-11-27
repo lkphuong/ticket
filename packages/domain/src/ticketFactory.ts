@@ -7,6 +7,7 @@ export interface TicketIdentity {
 
 export function buildTicket(input: NewTicketInput, requester: Viewer, identity: TicketIdentity, now: Date): Ticket {
   if (!input.toDepartment) throw new Error('Cannot build a ticket without a target department')
+  if (!input.fromDepartment) throw new Error('Cannot build a ticket without a sending department')
   const timestamp = now.toISOString()
   return {
     id: identity.id,
@@ -18,14 +19,14 @@ export function buildTicket(input: NewTicketInput, requester: Viewer, identity: 
     priority: input.priority,
     status: 'open',
     requesterName: requester.name,
-    fromDepartment: requester.department,
+    fromDepartment: input.fromDepartment,
     toDepartment: input.toDepartment,
     dueDate: input.dueDate || undefined,
     attachments: input.attachments,
     createdAt: timestamp,
     updatedAt: timestamp,
     comments: [],
-    statusHistory: [{ status: 'open', at: timestamp, actor: { name: requester.name, department: requester.department } }],
+    statusHistory: [{ status: 'open', at: timestamp, actor: { name: requester.name, department: input.fromDepartment } }],
   }
 }
 

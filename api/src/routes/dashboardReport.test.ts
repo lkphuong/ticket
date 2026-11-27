@@ -103,7 +103,7 @@ describe('Dashboard & Performance Reports API', () => {
 
     expect(forbiddenDashboard.status).toBe(403)
     expect(forbiddenDashboard.body.error).toBe('Forbidden')
-    expect(forbiddenDashboard.body.message).toContain('chỉ được xem số liệu của phòng mình')
+    expect(forbiddenDashboard.body.message).toContain('chỉ được xem số liệu của các phòng mình quản lý')
 
     // 3. Department head requesting cross-department matrix is rejected with 403
     const forbiddenCross = await request(app)

@@ -32,13 +32,13 @@ function makeTicket(status: TicketStatus, overrides: Partial<Ticket> = {}): Tick
   }
 }
 
-const requester: Viewer = { name: 'Bình', department: 'Marketing', isDepartmentHead: false }
-const assignee: Viewer = { name: 'Hà', department: 'Kế toán', isDepartmentHead: false }
-const otherStaff: Viewer = { name: 'Lan', department: 'Kế toán', isDepartmentHead: false }
-const receivingHead: Viewer = { name: 'Ngọc', department: 'Kế toán', isDepartmentHead: true }
-const requestingHead: Viewer = { name: 'Quân', department: 'Marketing', isDepartmentHead: true }
-const foreignHead: Viewer = { name: 'Khánh', department: 'Pháp chế', isDepartmentHead: true }
-const executive: Viewer = { name: 'Đăng', department: 'Hành chính', isDepartmentHead: false, isExecutive: true }
+const requester: Viewer = { name: 'Bình', departments: ['Marketing'], isDepartmentHead: false }
+const assignee: Viewer = { name: 'Hà', departments: ['Kế toán'], isDepartmentHead: false }
+const otherStaff: Viewer = { name: 'Lan', departments: ['Kế toán'], isDepartmentHead: false }
+const receivingHead: Viewer = { name: 'Ngọc', departments: ['Kế toán'], isDepartmentHead: true }
+const requestingHead: Viewer = { name: 'Quân', departments: ['Marketing'], isDepartmentHead: true }
+const foreignHead: Viewer = { name: 'Khánh', departments: ['Pháp chế'], isDepartmentHead: true }
+const executive: Viewer = { name: 'Đăng', departments: ['Hành chính'], isDepartmentHead: false, isExecutive: true }
 const executiveRequester: Viewer = { ...executive, name: 'Bình' }
 const executiveAssignee: Viewer = { ...executive, name: 'Hà' }
 

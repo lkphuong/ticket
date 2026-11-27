@@ -4,8 +4,8 @@ import { buildDashboardKpis } from './dashboardSummary.ts'
 
 const NOW = new Date('2026-06-10T08:00:00')
 
-const head: Viewer = { name: 'Trưởng IT', department: 'Công nghệ thông tin', isDepartmentHead: true }
-const member: Viewer = { name: 'An', department: 'Công nghệ thông tin', isDepartmentHead: false }
+const head: Viewer = { name: 'Trưởng IT', departments: ['Công nghệ thông tin'], isDepartmentHead: true }
+const member: Viewer = { name: 'An', departments: ['Công nghệ thông tin'], isDepartmentHead: false }
 
 function makeTicket(overrides: Partial<Ticket>): Ticket {
   return {

@@ -144,13 +144,15 @@ export class InMemoryMemberRepository implements IMemberRepository {
   async findHeads(departments?: readonly string[]): Promise<DbMember[]> {
     return this.select(
       (member) =>
-        (member.role === 'head' || member.isDepartmentHead) && (!departments || departments.includes(member.department)),
+        (member.role === 'head' || member.isDepartmentHead) && (!departments || member.departments.some((department) => departments.includes(department))),
     )
   }
 
   async countByDepartment(): Promise<Record<string, number>> {
     const counts: Record<string, number> = {}
-    for (const member of this.items.values()) counts[member.department] = (counts[member.department] ?? 0) + 1
+    for (const member of this.items.values()) {
+      for (const department of member.departments) counts[department] = (counts[department] ?? 0) + 1
+    }
     return counts
   }
 
@@ -366,9 +368,9 @@ export class InMemoryDepartmentTransferRepository implements IDepartmentTransfer
     return found ? { ...found } : null
   }
 
-  async findPendingByFromDepartment(department: string): Promise<DbDepartmentTransfer[]> {
+  async findPendingByFromDepartments(departments: readonly string[]): Promise<DbDepartmentTransfer[]> {
     return [...this.items.values()]
-      .filter((item) => item.fromDepartment === department && item.status === 'pending')
+      .filter((item) => departments.includes(item.fromDepartment) && item.status === 'pending')
       .sort((a, b) => a.requestedAt.getTime() - b.requestedAt.getTime())
       .map((item) => ({ ...item }))
   }
@@ -394,7 +396,12 @@ export class InMemoryTicketStore implements ITicketStore {
 
   private async cascadeDepartmentRename(currentName: string, nextName: string): Promise<void> {
     for (const member of await this.members.findAll()) {
-      if (member.department === currentName) await this.members.save({ ...member, department: nextName })
+      if (member.departments.includes(currentName)) {
+        await this.members.save({
+          ...member,
+          departments: member.departments.map((department) => (department === currentName ? nextName : department)),
+        })
+      }
     }
     for (const template of await this.templates.findAll()) {
       if (template.targetDepartment === currentName) await this.templates.save({ ...template, targetDepartment: nextName })

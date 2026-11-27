@@ -58,7 +58,7 @@ describe('Authentication & Session Management', () => {
     expect(res.body.token).toBeDefined()
     expect(res.body.user.username).toBe('minhanh')
     expect(res.body.user.name).toBe('Nguyễn Minh Anh')
-    expect(res.body.user.department).toBe('Kinh doanh')
+    expect(res.body.user.departments).toEqual(['Kinh doanh'])
     expect(res.body.user.role).toBe('staff')
     expect(res.body.user.isDepartmentHead).toBe(false)
   })
@@ -84,7 +84,7 @@ describe('Authentication & Session Management', () => {
     expect(meRes.status).toBe(200)
     expect(meRes.body.user.username).toBe('vankhoa')
     expect(meRes.body.user.role).toBe('head')
-    expect(meRes.body.user.department).toBe('Công nghệ thông tin')
+    expect(meRes.body.user.departments).toEqual(['Công nghệ thông tin'])
     expect(meRes.body.user.isDepartmentHead).toBe(true)
   })
 
@@ -156,7 +156,7 @@ describe('Directory login', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.user.username).toBe('nv001')
-    expect(res.body.user.department).toBe('Kinh doanh')
+    expect(res.body.user.departments).toEqual(['Kinh doanh'])
     expect(res.body.user.email).toBe('van.mot@example.com')
   })
 

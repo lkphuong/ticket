@@ -54,10 +54,10 @@ function ViewerSummary({ onOpenSettings }: { onOpenSettings: () => void }) {
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
       <div className="flex items-center gap-2">
         <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-          <Avatar department={viewer.department} sizeClass="size-6" attachmentId={viewer.avatarAttachmentId} />
+          <Avatar department={viewer.departments[0]} sizeClass="size-6" attachmentId={viewer.avatarAttachmentId} />
           {viewer.name}
           <span className="text-ink-muted font-normal">
-            ({ROLE_LABELS[role]} · {viewer.department})
+            ({ROLE_LABELS[role]} · {viewer.departments.join(', ')})
           </span>
         </span>
       </div>

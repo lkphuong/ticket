@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Ticket, Viewer } from './ticket.ts'
 import { DEFAULT_TICKET_FILTERS, filterTickets } from './ticketFilters.ts'
 
-const viewer: Viewer = { name: 'An', department: 'Kinh doanh', isDepartmentHead: false }
+const viewer: Viewer = { name: 'An', departments: ['Kinh doanh'], isDepartmentHead: false }
 
 function makeTicket(overrides: Partial<Ticket>): Ticket {
   return {

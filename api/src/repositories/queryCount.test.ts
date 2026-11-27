@@ -125,7 +125,7 @@ describe('database command count stays constant as row count grows', () => {
 
       return countDatabaseCommands(() =>
         store.tickets.findPage(
-          { viewer: { name: 'Đặng Văn Khoa', department: 'Công nghệ thông tin', isDepartmentHead: true }, filters: DEFAULT_TICKET_FILTERS, now: NOW },
+          { viewer: { name: 'Đặng Văn Khoa', departments: ['Công nghệ thông tin'], isDepartmentHead: true }, filters: DEFAULT_TICKET_FILTERS, now: NOW },
           { page: 1, limit: 20 },
         ),
       )

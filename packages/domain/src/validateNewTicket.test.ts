@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NewTicketInput, Viewer } from './ticket.ts'
 import { validateNewTicket } from './validateNewTicket.ts'
 
-const requester: Viewer = { name: 'An', department: 'Kinh doanh', isDepartmentHead: false }
+const requester: Viewer = { name: 'An', departments: ['Kinh doanh'], isDepartmentHead: false }
 const today = new Date('2026-06-10T08:00:00.000Z')
 
 const validInput: NewTicketInput = {
@@ -11,6 +11,7 @@ const validInput: NewTicketInput = {
   purpose: 'Để nhân viên mới có thể làm việc ngay ngày đầu.',
   expectedResult: 'Ba tài khoản email hoạt động trước thứ Hai.',
   priority: 'medium',
+  fromDepartment: 'Kinh doanh',
   toDepartment: 'Công nghệ thông tin',
   dueDate: '',
   attachments: [],
@@ -37,9 +38,23 @@ describe('validateNewTicket', () => {
     expect(validateNewTicket({ ...validInput, expectedResult: '  ' }, requester, today).expectedResult).toBeDefined()
   })
 
-  it('should_reject_own_department_when_target_equals_requester_department', () => {
+  it('should_reject_target_when_it_equals_the_sending_department', () => {
     const errors = validateNewTicket({ ...validInput, toDepartment: 'Kinh doanh' }, requester, today)
     expect(errors.toDepartment).toBeDefined()
+  })
+
+  it('should_require_sending_department_when_none_is_chosen', () => {
+    expect(validateNewTicket({ ...validInput, fromDepartment: '' }, requester, today).fromDepartment).toBeDefined()
+  })
+
+  it('should_reject_sending_department_when_requester_does_not_belong_to_it', () => {
+    expect(validateNewTicket({ ...validInput, fromDepartment: 'Kế toán' }, requester, today).fromDepartment).toBeDefined()
+  })
+
+  it('should_accept_target_in_another_own_department_when_requester_belongs_to_several', () => {
+    const multi: Viewer = { ...requester, departments: ['Kinh doanh', 'Marketing'] }
+    const input = { ...validInput, fromDepartment: 'Marketing' as const, toDepartment: 'Kinh doanh' as const }
+    expect(validateNewTicket(input, multi, today)).toEqual({})
   })
 
   it('should_reject_past_due_date_when_date_is_before_today', () => {

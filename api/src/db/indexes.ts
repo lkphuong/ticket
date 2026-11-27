@@ -14,7 +14,7 @@ export async function ensureMongoIndexes(db: Db): Promise<string[]> {
   // Members collection indexes optimizing authentication lookups and department directory filtering
   const memberColl = db.collection(COLLECTION_NAMES.MEMBERS)
   await memberColl.createIndex({ username: 1 }, { unique: true })
-  await memberColl.createIndex({ department: 1 })
+  await memberColl.createIndex({ departments: 1 })
   await memberColl.createIndex({ role: 1 })
   await memberColl.createIndex({ isActive: 1 })
   await memberColl.createIndex({ email: 1 }, { sparse: true })

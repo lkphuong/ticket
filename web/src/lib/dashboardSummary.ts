@@ -1,4 +1,4 @@
-import { isActiveTicket } from '../domain/ticket.ts'
+import { belongsToDepartment, isActiveTicket } from '../domain/ticket.ts'
 import type { Ticket, Viewer } from '../domain/ticket.ts'
 import { buildInbox } from './ticketInbox.ts'
 import { calculateSlaComplianceRate, countByStatus, countOverdue } from './ticketStats.ts'
@@ -33,7 +33,7 @@ function memberKpis(tickets: Ticket[], viewer: Viewer, now: Date): DashboardKpi[
 }
 
 function headKpis(tickets: Ticket[], viewer: Viewer, now: Date): DashboardKpi[] {
-  const departmentTickets = tickets.filter((ticket) => ticket.toDepartment === viewer.department)
+  const departmentTickets = tickets.filter((ticket) => belongsToDepartment(viewer, ticket.toDepartment))
   const counts = countByStatus(departmentTickets)
   const unassigned = departmentTickets.filter((ticket) => ticket.status === 'open' && !ticket.assigneeName).length
   const overdue = countOverdue(departmentTickets, now)

@@ -334,14 +334,17 @@ export class MongoMemberRepository implements IMemberRepository {
   async findHeads(departments?: readonly string[]): Promise<DbMember[]> {
     if (departments && departments.length === 0) return []
     const headRole = { $or: [{ role: 'head' as const }, { isDepartmentHead: true }] }
-    const filter = departments ? { ...headRole, department: { $in: [...departments] } } : headRole
+    const filter = departments ? { ...headRole, departments: { $in: [...departments] } } : headRole
     const docs = await this.collection.find(filter).toArray()
     return docs.map((doc) => this.mapDocumentToMember(doc))
   }
 
   async countByDepartment(): Promise<Record<string, number>> {
     const groups = await this.collection
-      .aggregate<{ _id: string; count: number }>([{ $group: { _id: '$department', count: { $sum: 1 } } }])
+      .aggregate<{ _id: string; count: number }>([
+        { $unwind: '$departments' },
+        { $group: { _id: '$departments', count: { $sum: 1 } } },
+      ])
       .toArray()
     return Object.fromEntries(groups.map((group) => [group._id, group.count]))
   }
@@ -356,7 +359,7 @@ export class MongoMemberRepository implements IMemberRepository {
       _id: member.id,
       username: member.username.trim().toLowerCase(),
       name: member.name,
-      department: member.department,
+      departments: [...member.departments],
       role: member.role,
       isDepartmentHead: member.isDepartmentHead,
       isActive: member.isActive,
@@ -377,7 +380,7 @@ export class MongoMemberRepository implements IMemberRepository {
       id: doc._id,
       username: doc.username,
       name: doc.name,
-      department: doc.department,
+      departments: [...doc.departments],
       role: doc.role,
       isDepartmentHead: doc.isDepartmentHead,
       isActive: doc.isActive,
@@ -437,8 +440,9 @@ export class MongoDepartmentRepository implements IDepartmentRepository {
     if (currentName !== next.name) {
       await Promise.all([
         this.db.collection(COLLECTION_NAMES.MEMBERS).updateMany(
-          { department: currentName },
-          { $set: { department: next.name } },
+          { departments: currentName },
+          { $set: { 'departments.$[renamed]': next.name } },
+          { arrayFilters: [{ renamed: currentName }] },
         ),
         this.db.collection(COLLECTION_NAMES.TICKETS).updateMany(
           { fromDepartment: currentName },
@@ -747,8 +751,12 @@ export class MongoDepartmentTransferRepository implements IDepartmentTransferRep
     return doc ? this.mapDocumentToTransfer(doc) : null
   }
 
-  async findPendingByFromDepartment(department: string): Promise<DbDepartmentTransfer[]> {
-    const docs = await this.collection.find({ fromDepartment: department, status: 'pending' }).sort({ requestedAt: 1 }).toArray()
+  async findPendingByFromDepartments(departments: readonly string[]): Promise<DbDepartmentTransfer[]> {
+    if (departments.length === 0) return []
+    const docs = await this.collection
+      .find({ fromDepartment: { $in: [...departments] }, status: 'pending' })
+      .sort({ requestedAt: 1 })
+      .toArray()
     return docs.map((doc) => this.mapDocumentToTransfer(doc))
   }
 

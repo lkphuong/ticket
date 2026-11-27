@@ -1,3 +1,4 @@
+import { belongsToDepartment } from '@vtdesk/domain'
 import type { Ticket } from '@vtdesk/domain'
 import type { DbNotification, ITicketStore } from '../repositories/interfaces.ts'
 import { collectDirectoryKeys, resolveRecipients } from './notificationRecipients.ts'
@@ -182,7 +183,7 @@ export class NotificationService {
     ])
     return {
       findByName: (name) => membersByName.find((member) => member.name === name),
-      findHead: (department) => heads.find((member) => member.department === department && member.isDepartmentHead),
+      findHeads: (department) => heads.filter((member) => member.isDepartmentHead && belongsToDepartment(member, department)),
     }
   }
 

@@ -12,13 +12,13 @@ function toDomainViewer(viewerData?: AuthenticatedRequest['viewer']) {
   if (!viewerData) {
     return {
       name: '',
-      department: '' as Department,
+      departments: [] as Department[],
       isDepartmentHead: false,
     }
   }
   return {
     name: viewerData.name,
-    department: viewerData.department as Department,
+    departments: [...viewerData.departments] as Department[],
     isDepartmentHead: viewerData.isDepartmentHead,
   }
 }

@@ -2,6 +2,8 @@
 
 import {
   DEFAULT_TICKET_FILTERS,
+  belongsToDepartment,
+  primaryDepartment,
   buildDepartmentReport,
   calculateAverageRating,
   calculateSlaComplianceRate,
@@ -70,8 +72,8 @@ export class ReportService {
     if (!viewer.isExecutive) {
       if (viewer.isDepartmentHead) {
         // Department heads are strictly bounded to their own division
-        if (requestedDepartment && requestedDepartment !== viewer.department) {
-          throw new ReportAuthorizationError('Trưởng phòng chỉ được xem số liệu của phòng mình.')
+        if (requestedDepartment && !belongsToDepartment(viewer, requestedDepartment)) {
+          throw new ReportAuthorizationError('Trưởng phòng chỉ được xem số liệu của các phòng mình quản lý.')
         }
       } else {
         // Staff members are prohibited from accessing general department-level reports
@@ -94,7 +96,7 @@ export class ReportService {
       }
     } else if (viewer.isDepartmentHead) {
       // For department heads, dashboard focuses on requests addressed to their division
-      const targetDept = requestedDepartment || viewer.department
+      const targetDept = requestedDepartment || primaryDepartment(viewer)
       scopedTickets = visibleTickets.filter((t) => t.toDepartment === targetDept)
     }
 

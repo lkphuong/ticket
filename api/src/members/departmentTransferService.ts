@@ -1,3 +1,4 @@
+import { belongsToDepartment } from '@vtdesk/domain'
 import type { SessionData } from '../auth/sessionService.ts'
 import type { DbDepartmentTransfer, DbMember, ITicketStore } from '../repositories/interfaces.ts'
 import type { NotificationService } from '../notifications/notificationService.ts'
@@ -31,8 +32,12 @@ export class DepartmentTransferService {
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  // Files a pending request for the viewer; only one request may wait at a time
-  async requestTransfer(viewer: SessionData, toDepartmentRaw: unknown): Promise<DbDepartmentTransfer> {
+  // Files a pending request for the viewer to leave one of their departments; only one request may wait at a time
+  async requestTransfer(
+    viewer: SessionData,
+    toDepartmentRaw: unknown,
+    fromDepartmentRaw?: unknown,
+  ): Promise<DbDepartmentTransfer> {
     const member = await this.loadMember(viewer.userId)
     if (member.role !== 'staff') {
       throw new DepartmentTransferError('Chỉ nhân viên mới có thể xin luân chuyển phòng ban.', 403, 'Forbidden')
@@ -42,9 +47,10 @@ export class DepartmentTransferService {
     if (!toDepartment) {
       throw new DepartmentTransferError('Vui lòng chọn phòng ban muốn chuyển đến.', 400, 'ValidationError')
     }
-    if (toDepartment === member.department) {
+    if (belongsToDepartment(member, toDepartment)) {
       throw new DepartmentTransferError('Bạn đang thuộc phòng ban này.', 400, 'ValidationError')
     }
+    const fromDepartment = this.resolveLeavingDepartment(member, fromDepartmentRaw)
     const departments = await this.store.departments.findAll()
     if (!departments.includes(toDepartment)) {
       throw new DepartmentTransferError(`Phòng ban "${toDepartment}" không tồn tại.`, 400, 'ValidationError')
@@ -58,23 +64,22 @@ export class DepartmentTransferService {
       memberId: member.id,
       username: member.username,
       memberName: member.name,
-      fromDepartment: member.department,
+      fromDepartment,
       toDepartment,
       status: 'pending',
       requestedAt: this.clock(),
     }
     await this.store.departmentTransfers.save(transfer)
 
-    const head = await this.findHead(member.department)
-    if (head) {
-      await this.notifier?.notifyMembers(TRANSFER_NOTIFICATION_TYPES.requested, [
-        {
-          username: head.username,
-          title: 'Có yêu cầu luân chuyển phòng ban',
-          body: `${member.name} xin chuyển từ phòng ${member.department} sang phòng ${toDepartment}.`,
-        },
-      ])
-    }
+    const heads = await this.findHeads(fromDepartment)
+    await this.notifier?.notifyMembers(
+      TRANSFER_NOTIFICATION_TYPES.requested,
+      heads.map((head) => ({
+        username: head.username,
+        title: 'Có yêu cầu luân chuyển phòng ban',
+        body: `${member.name} xin chuyển từ phòng ${fromDepartment} sang phòng ${toDepartment}.`,
+      })),
+    )
     return transfer
   }
 
@@ -97,7 +102,7 @@ export class DepartmentTransferService {
     if (!head.isDepartmentHead) {
       throw new DepartmentTransferError('Chỉ Trưởng phòng mới xem được yêu cầu luân chuyển.', 403, 'Forbidden')
     }
-    return this.store.departmentTransfers.findPendingByFromDepartment(head.department)
+    return this.store.departmentTransfers.findPendingByFromDepartments(head.departments)
   }
 
   // Applies the move; the member must have no work in progress so tickets are never stranded in the old department
@@ -107,10 +112,13 @@ export class DepartmentTransferService {
     if (!member || !member.isActive) {
       throw new DepartmentTransferError('Nhân viên không còn hoạt động trong hệ thống.', 409, 'Conflict')
     }
-    if (member.department !== transfer.fromDepartment) {
+    if (!belongsToDepartment(member, transfer.fromDepartment)) {
       throw new DepartmentTransferError('Nhân viên đã không còn thuộc phòng ban này.', 409, 'Conflict')
     }
-    const activeTickets = await this.store.tickets.findActiveByAssignee(member.name)
+    // Only work received by the department being left blocks the move; other departments keep their tickets
+    const activeTickets = (await this.store.tickets.findActiveByAssignee(member.name)).filter(
+      (ticket) => ticket.toDepartment === transfer.fromDepartment,
+    )
     if (activeTickets.length > 0) {
       throw new DepartmentTransferError(
         `${member.name} đang phụ trách ${activeTickets.length} yêu cầu chưa xử lý xong. Hãy phân công lại trước khi duyệt luân chuyển.`,
@@ -120,26 +128,22 @@ export class DepartmentTransferService {
     }
 
     const now = this.clock()
-    await this.store.members.save({ ...member, department: transfer.toDepartment, updatedAt: now })
+    await this.store.members.save({ ...member, departments: this.replaceDepartment(member.departments, transfer), updatedAt: now })
     const decided: DbDepartmentTransfer = { ...transfer, status: 'approved', decidedAt: now, decidedByUsername: head.username }
     await this.store.departmentTransfers.save(decided)
 
-    const destinationHead = await this.findHead(transfer.toDepartment)
+    const destinationHeads = await this.findHeads(transfer.toDepartment)
     await this.notifier?.notifyMembers(TRANSFER_NOTIFICATION_TYPES.approved, [
       {
         username: member.username,
         title: 'Yêu cầu luân chuyển đã được duyệt',
         body: `Bạn đã chuyển sang phòng ${transfer.toDepartment}.`,
       },
-      ...(destinationHead
-        ? [
-            {
-              username: destinationHead.username,
-              title: 'Có nhân viên mới chuyển đến phòng',
-              body: `${member.name} đã chuyển từ phòng ${transfer.fromDepartment} sang phòng ${transfer.toDepartment}.`,
-            },
-          ]
-        : []),
+      ...destinationHeads.map((destinationHead) => ({
+        username: destinationHead.username,
+        title: 'Có nhân viên mới chuyển đến phòng',
+        body: `${member.name} đã chuyển từ phòng ${transfer.fromDepartment} sang phòng ${transfer.toDepartment}.`,
+      })),
     ])
     return decided
   }
@@ -182,7 +186,7 @@ export class DepartmentTransferService {
     if (!transfer) {
       throw new DepartmentTransferError('Không tìm thấy yêu cầu luân chuyển.', 404, 'NotFound')
     }
-    if (!head.isDepartmentHead || head.department !== transfer.fromDepartment) {
+    if (!head.isDepartmentHead || !belongsToDepartment(head, transfer.fromDepartment)) {
       throw new DepartmentTransferError('Chỉ Trưởng phòng của phòng hiện tại mới được duyệt luân chuyển.', 403, 'Forbidden')
     }
     if (transfer.status !== 'pending') {
@@ -199,8 +203,27 @@ export class DepartmentTransferService {
     return member
   }
 
-  private async findHead(department: string): Promise<DbMember | undefined> {
+  private async findHeads(department: string): Promise<DbMember[]> {
     const heads = await this.store.members.findHeads([department])
-    return heads.find((member) => member.isActive && member.isDepartmentHead)
+    return heads.filter((member) => member.isActive && member.isDepartmentHead)
+  }
+
+  // A member of one department needs no choice; a member of several must say which one they leave
+  private resolveLeavingDepartment(member: DbMember, fromDepartmentRaw: unknown): string {
+    const requested = typeof fromDepartmentRaw === 'string' ? fromDepartmentRaw.trim() : ''
+    if (!requested && member.departments.length === 1) return member.departments[0]
+    if (!requested) {
+      throw new DepartmentTransferError('Vui lòng chọn phòng ban bạn muốn rời.', 400, 'ValidationError')
+    }
+    if (!belongsToDepartment(member, requested)) {
+      throw new DepartmentTransferError('Bạn không thuộc phòng ban muốn rời.', 400, 'ValidationError')
+    }
+    return requested
+  }
+
+  // Swaps the department being left for the destination while keeping the member's other departments
+  private replaceDepartment(departments: readonly string[], transfer: DbDepartmentTransfer): string[] {
+    const replaced = departments.map((department) => (department === transfer.fromDepartment ? transfer.toDepartment : department))
+    return [...new Set(replaced)]
   }
 }

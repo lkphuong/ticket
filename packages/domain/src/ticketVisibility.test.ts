@@ -21,11 +21,11 @@ function makeTicket(overrides: Partial<Ticket>): Ticket {
   }
 }
 
-const requester: Viewer = { name: 'Bình', department: 'Marketing', isDepartmentHead: false }
-const handler: Viewer = { name: 'Chi', department: 'Kế toán', isDepartmentHead: false }
-const accountingHead: Viewer = { name: 'Hà', department: 'Kế toán', isDepartmentHead: true }
-const unrelatedHead: Viewer = { name: 'Nam', department: 'Pháp chế', isDepartmentHead: true }
-const executive: Viewer = { name: 'Đăng', department: 'Hành chính', isDepartmentHead: false, isExecutive: true }
+const requester: Viewer = { name: 'Bình', departments: ['Marketing'], isDepartmentHead: false }
+const handler: Viewer = { name: 'Chi', departments: ['Kế toán'], isDepartmentHead: false }
+const accountingHead: Viewer = { name: 'Hà', departments: ['Kế toán'], isDepartmentHead: true }
+const unrelatedHead: Viewer = { name: 'Nam', departments: ['Pháp chế'], isDepartmentHead: true }
+const executive: Viewer = { name: 'Đăng', departments: ['Hành chính'], isDepartmentHead: false, isExecutive: true }
 
 describe('canViewTicket', () => {
   it('should_allow_staff_to_view_when_they_raised_the_ticket', () => {
@@ -45,7 +45,7 @@ describe('canViewTicket', () => {
   })
 
   it('should_allow_head_to_view_when_ticket_is_sent_by_their_department', () => {
-    const marketingHead: Viewer = { name: 'Linh', department: 'Marketing', isDepartmentHead: true }
+    const marketingHead: Viewer = { name: 'Linh', departments: ['Marketing'], isDepartmentHead: true }
     expect(canViewTicket(makeTicket({}), marketingHead)).toBe(true)
   })
 

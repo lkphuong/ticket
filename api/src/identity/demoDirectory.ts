@@ -27,7 +27,7 @@ export function buildDemoAccounts(groups: DemoGroupCodes): DirectoryAccount[] {
     isLocked: false,
     status: ACTIVE_DIRECTORY_STATUS,
     groupCodes: member.isDepartmentHead ? [groups.headGroupCode] : [],
-    departments: departments.filter((department) => department.name === member.department),
+    departments: departments.filter((department) => (member.departments as readonly string[]).includes(department.name)),
   }))
 }
 

@@ -13,7 +13,7 @@ export interface UserProfile {
   readonly id: string
   readonly username: string
   readonly name: string
-  readonly department: string
+  readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
   readonly email?: string
@@ -35,7 +35,7 @@ export function toUserProfile(member: DbMember): UserProfile {
     id: member.id,
     username: member.username,
     name: member.name,
-    department: member.department,
+    departments: member.departments,
     role: member.role,
     isDepartmentHead: member.isDepartmentHead,
     email: member.email,
@@ -91,15 +91,14 @@ export class AuthService {
 
     const account = await this.resolveAccount(sale, pinRaw)
     const role = this.resolveRole(account)
-    const department = this.resolveDepartment(account)
-    const departmentName = await this.departmentSync.ensureDepartment(department)
-    const member = await this.upsertMember(account, role, departmentName)
+    const departmentNames = await this.syncDepartments(account)
+    const member = await this.upsertMember(account, role, departmentNames)
 
     const token = await this.sessionService.createSession({
       userId: member.id,
       username: member.username,
       name: member.name,
-      department: member.department,
+      departments: member.departments,
       role: member.role,
       isDepartmentHead: member.isDepartmentHead,
     })
@@ -133,17 +132,25 @@ export class AuthService {
     return account.groupCodes.includes(this.options.headGroupCode) ? 'head' : 'staff'
   }
 
-  // The app keeps one department per member, so the first by directory code is used for a stable choice
-  private resolveDepartment(account: DirectoryAccount): DirectoryDepartment {
-    const [first] = [...account.departments].sort((left, right) => left.code.localeCompare(right.code))
-    if (!first) {
+  // Every directory department is kept, ordered by directory code so the first one is a stable primary department
+  private resolveDepartments(account: DirectoryAccount): DirectoryDepartment[] {
+    if (account.departments.length === 0) {
       throw new AccountNoDepartmentError()
     }
-    return first
+    return [...account.departments].sort((left, right) => left.code.localeCompare(right.code))
+  }
+
+  // Makes sure each department exists locally and returns their names in primary-first order
+  private async syncDepartments(account: DirectoryAccount): Promise<string[]> {
+    const names: string[] = []
+    for (const department of this.resolveDepartments(account)) {
+      names.push(await this.departmentSync.ensureDepartment(department))
+    }
+    return names
   }
 
   // Directory data wins; only the locally chosen avatar and creation time are carried over
-  private async upsertMember(account: DirectoryAccount, role: 'staff' | 'head', department: string): Promise<DbMember> {
+  private async upsertMember(account: DirectoryAccount, role: 'staff' | 'head', departments: string[]): Promise<DbMember> {
     const username = account.sale.toLowerCase()
     const existing = await this.memberRepo.findById(account.id)
 
@@ -157,7 +164,7 @@ export class AuthService {
       id: account.id,
       username,
       name: account.name,
-      department,
+      departments,
       role,
       isDepartmentHead: role === 'head',
       isActive: true,

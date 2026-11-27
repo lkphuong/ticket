@@ -1,7 +1,22 @@
 import type { Db } from 'mongodb'
 import { ensureMongoIndexes } from './indexes.ts'
+import { COLLECTION_NAMES } from './schema.ts'
 
-// Ensures every collection index exists and reports which collections were processed
+// Members used to carry a single department; wrap it into the list so the old index and field are no longer needed
+async function migrateMemberDepartmentsToList(db: Db): Promise<string> {
+  const members = db.collection(COLLECTION_NAMES.MEMBERS)
+  await members.updateMany({ departments: { $exists: false }, department: { $type: 'string' } }, [
+    { $set: { departments: ['$department'] } },
+    { $unset: 'department' },
+  ])
+  // The previous single-field index would be rebuilt for nothing, so it is dropped when it still exists
+  const membersExist = await db.listCollections({ name: COLLECTION_NAMES.MEMBERS }, { nameOnly: true }).hasNext()
+  if (membersExist && (await members.indexExists('department_1'))) await members.dropIndex('department_1')
+  return 'migrate:members.departments'
+}
+
+// Brings stored data to the current shape, then ensures every collection index exists; reports what was processed
 export async function runMigrations(db: Db): Promise<string[]> {
-  return ensureMongoIndexes(db)
+  const applied = [await migrateMemberDepartmentsToList(db)]
+  return [...applied, ...(await ensureMongoIndexes(db))]
 }

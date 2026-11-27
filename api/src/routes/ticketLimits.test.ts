@@ -38,7 +38,7 @@ describe('Ticket embedded list limits', () => {
     const login = await request(app).post('/api/auth/login').send({ username: 'minhanh', password: 'ticket123' })
     token = login.body.token
     const candidates = await store.tickets.findMatching({
-      viewer: { name: 'Nguyễn Minh Anh', department: 'Kinh doanh', isDepartmentHead: false },
+      viewer: { name: 'Nguyễn Minh Anh', departments: ['Kinh doanh'], isDepartmentHead: false },
       filters: { scope: 'sent', query: '', status: 'all', priority: 'all', department: 'all' },
       now: SEED_TIME,
     })

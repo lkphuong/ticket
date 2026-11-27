@@ -21,8 +21,8 @@ function makeTicket(overrides: Partial<Ticket>): Ticket {
   }
 }
 
-const head: Viewer = { name: 'Hà', department: 'Kế toán', isDepartmentHead: true }
-const staff: Viewer = { name: 'Bình', department: 'Marketing', isDepartmentHead: false }
+const head: Viewer = { name: 'Hà', departments: ['Kế toán'], isDepartmentHead: true }
+const staff: Viewer = { name: 'Bình', departments: ['Marketing'], isDepartmentHead: false }
 
 describe('buildInbox', () => {
   it('should_ask_head_to_assign_when_ticket_for_their_department_has_no_assignee', () => {
@@ -41,7 +41,7 @@ describe('buildInbox', () => {
   })
 
   it('should_ask_requesting_head_to_approve_when_ticket_is_pending_approval', () => {
-    const requestingHead: Viewer = { name: 'Quân', department: 'Marketing', isDepartmentHead: true }
+    const requestingHead: Viewer = { name: 'Quân', departments: ['Marketing'], isDepartmentHead: true }
     const groups = buildInbox([makeTicket({ status: 'pending_approval' })], requestingHead)
     expect(groups.map((group) => group.reason)).toEqual(['approve'])
   })

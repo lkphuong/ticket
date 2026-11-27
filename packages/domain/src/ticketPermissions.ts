@@ -1,15 +1,16 @@
+import { belongsToDepartment } from './ticketDepartments.ts'
 import { isActiveTicket } from './ticket.ts'
 import type { Ticket, TicketStatus, Viewer } from './ticket.ts'
 
 export const HANDLER_STATUSES: readonly TicketStatus[] = ['in_progress', 'waiting', 'resolved']
 
 function isReceivingHead(ticket: Ticket, viewer: Viewer): boolean {
-  return viewer.isDepartmentHead && viewer.department === ticket.toDepartment
+  return viewer.isDepartmentHead && belongsToDepartment(viewer, ticket.toDepartment)
 }
 
 // Second acceptance step belongs to the head of the department that raised the ticket
 function isRequestingHead(ticket: Ticket, viewer: Viewer): boolean {
-  return viewer.isDepartmentHead && viewer.department === ticket.fromDepartment
+  return viewer.isDepartmentHead && belongsToDepartment(viewer, ticket.fromDepartment)
 }
 
 function isRequester(ticket: Ticket, viewer: Viewer): boolean {

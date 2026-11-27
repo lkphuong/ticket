@@ -1,3 +1,4 @@
+import { belongsToDepartment } from './ticketDepartments.ts'
 import type { NewTicketInput, Viewer } from './ticket.ts'
 
 export type NewTicketErrors = Partial<Record<keyof NewTicketInput, string>>
@@ -32,9 +33,14 @@ export function validateNewTicket(input: NewTicketInput, requester: Viewer, toda
     errors.priority = 'Vui lòng chọn mức độ ưu tiên hợp lệ.'
   }
 
+  if (!input.fromDepartment) errors.fromDepartment = 'Vui lòng chọn phòng ban gửi.'
+  else if (!belongsToDepartment(requester, input.fromDepartment)) {
+    errors.fromDepartment = 'Phòng ban gửi phải là một trong các phòng ban của bạn.'
+  }
+
   if (!input.toDepartment) errors.toDepartment = 'Vui lòng chọn phòng ban xử lý.'
-  else if (input.toDepartment === requester.department) {
-    errors.toDepartment = 'Phòng ban xử lý phải khác phòng ban của bạn.'
+  else if (input.toDepartment === input.fromDepartment) {
+    errors.toDepartment = 'Phòng ban xử lý phải khác phòng ban gửi.'
   }
 
   if (input.dueDate && input.dueDate < today.toISOString().slice(0, 10)) {

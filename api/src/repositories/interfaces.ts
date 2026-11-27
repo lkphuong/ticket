@@ -4,7 +4,8 @@ export interface DbMember {
   id: string
   username: string
   name: string
-  department: string
+  // Every department the member belongs to; the first is the primary department
+  departments: string[]
   role: 'staff' | 'head'
   isDepartmentHead: boolean
   isActive: boolean
@@ -192,8 +193,8 @@ export interface IDepartmentTransferRepository {
   // Returns the member's most recent request regardless of status
   findLatestByMember(memberId: string): Promise<DbDepartmentTransfer | null>
   findPendingByMember(memberId: string): Promise<DbDepartmentTransfer | null>
-  // Returns requests waiting for the head of the department the members are leaving, oldest first
-  findPendingByFromDepartment(department: string): Promise<DbDepartmentTransfer[]>
+  // Returns requests waiting for a head of any of the departments the members are leaving, oldest first
+  findPendingByFromDepartments(departments: readonly string[]): Promise<DbDepartmentTransfer[]>
   save(transfer: DbDepartmentTransfer): Promise<void>
 }
 

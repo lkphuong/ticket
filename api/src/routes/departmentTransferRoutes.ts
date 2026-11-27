@@ -50,7 +50,7 @@ export function createDepartmentTransferRouter(service: DepartmentTransferServic
   router.post(
     '/',
     handle(async (req, res) => {
-      const transfer = await service.requestTransfer(req.viewer!, req.body?.toDepartment)
+      const transfer = await service.requestTransfer(req.viewer!, req.body?.toDepartment, req.body?.fromDepartment)
       res.status(201).json({ transfer: toTransferResponse(transfer) })
     }),
   )

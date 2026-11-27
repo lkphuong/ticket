@@ -4,7 +4,7 @@ export interface SessionData {
   readonly userId: string
   readonly username: string
   readonly name: string
-  readonly department: string
+  readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
   readonly expiresAt: Date

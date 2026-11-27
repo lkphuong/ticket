@@ -18,7 +18,7 @@ function buildVisibilityClause(query: TicketQuery): Filter<TicketDocument> | nul
   if (viewer.isExecutive || viewer.isAdmin || viewer.role === 'admin') return null
   const branches: Filter<TicketDocument>[] = [{ requesterName: viewer.name }, { assigneeName: viewer.name }]
   if (viewer.isDepartmentHead) {
-    branches.push({ fromDepartment: viewer.department }, { toDepartment: viewer.department })
+    branches.push({ fromDepartment: { $in: viewer.departments } }, { toDepartment: { $in: viewer.departments } })
   }
   return { $or: branches }
 }
@@ -27,7 +27,7 @@ function buildScopeClause(query: TicketQuery): Filter<TicketDocument> | null {
   const { scope } = query.filters
   const { viewer } = query
   if (scope === 'sent') return { requesterName: viewer.name }
-  if (scope === 'received') return { toDepartment: viewer.department }
+  if (scope === 'received') return { toDepartment: { $in: viewer.departments } }
   if (scope === 'assigned') return { assigneeName: viewer.name }
   return null
 }

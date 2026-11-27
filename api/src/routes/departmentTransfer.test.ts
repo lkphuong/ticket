@@ -100,10 +100,10 @@ describe('Department transfer requests', () => {
 
     expect(approved.status).toBe(200)
     expect(approved.body.transfer.status).toBe('approved')
-    expect((await store.members.findByUsername(IDLE_STAFF_USERNAME))?.department).toBe(TARGET_DEPARTMENT)
+    expect((await store.members.findByUsername(IDLE_STAFF_USERNAME))?.departments).toEqual([TARGET_DEPARTMENT])
     // The open session reflects the new department without logging in again
     const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${staffToken}`)
-    expect(me.body.user.department).toBe(TARGET_DEPARTMENT)
+    expect(me.body.user.departments).toEqual([TARGET_DEPARTMENT])
     const staffNotices = await request(app).get('/api/notifications').set('Authorization', `Bearer ${staffToken}`)
     expect(staffNotices.body.notifications.some((item: { type: string }) => item.type === 'department_transfer_approved')).toBe(true)
     const targetHeadNotices = await request(app).get('/api/notifications').set('Authorization', `Bearer ${await login(TARGET_HEAD)}`)
@@ -129,7 +129,7 @@ describe('Department transfer requests', () => {
 
     expect(rejected.status).toBe(200)
     expect(rejected.body.transfer).toMatchObject({ status: 'rejected', rejectReason: 'Đang thiếu người' })
-    expect((await store.members.findByUsername(IDLE_STAFF_USERNAME))?.department).toBe(SOURCE_DEPARTMENT)
+    expect((await store.members.findByUsername(IDLE_STAFF_USERNAME))?.departments).toEqual([SOURCE_DEPARTMENT])
     const mine = await request(app).get('/api/department-transfers/mine').set('Authorization', `Bearer ${staffToken}`)
     expect(mine.body.transfer.status).toBe('rejected')
   })
@@ -160,8 +160,8 @@ describe('Department transfer requests', () => {
     const assignedStaff = staffWithTickets.find((entry) => entry.tickets.length > 0)?.member
     expect(assignedStaff).toBeDefined()
     const staffToken = await login(assignedStaff!.username)
-    const headToken = await login((await store.members.findHeads([assignedStaff!.department]))[0].username)
-    const otherDepartment = assignedStaff!.department === TARGET_DEPARTMENT ? SOURCE_DEPARTMENT : TARGET_DEPARTMENT
+    const headToken = await login((await store.members.findHeads([assignedStaff!.departments[0]]))[0].username)
+    const otherDepartment = assignedStaff!.departments[0] === TARGET_DEPARTMENT ? SOURCE_DEPARTMENT : TARGET_DEPARTMENT
     const created = await requestTransfer(app, staffToken, otherDepartment)
 
     const res = await request(app)
@@ -169,7 +169,7 @@ describe('Department transfer requests', () => {
       .set('Authorization', `Bearer ${headToken}`)
 
     expect(res.status).toBe(409)
-    expect((await store.members.findById(assignedStaff!.id))?.department).toBe(assignedStaff!.department)
+    expect((await store.members.findById(assignedStaff!.id))?.departments).toEqual(assignedStaff!.departments)
   })
 
   it('should_allow_requester_to_cancel_pending_request', async () => {

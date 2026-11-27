@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isActiveTicket, isTicketOverdue } from '../domain/ticket.ts'
+import { belongsToDepartment, isActiveTicket, isTicketOverdue } from '../domain/ticket.ts'
 import { buildDashboardKpis } from '../lib/dashboardSummary.ts'
 import { buildInbox } from '../lib/ticketInbox.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
@@ -12,7 +12,6 @@ import { KpiCard } from '../components/tickets/KpiCard.tsx'
 import { StatusBreakdown } from '../components/tickets/StatusBreakdown.tsx'
 import { TicketListPanel } from '../components/tickets/TicketListPanel.tsx'
 import { TicketRow } from '../components/tickets/TicketRow.tsx'
-import { TransferApprovalPanel } from '../components/profile/TransferApprovalPanel.tsx'
 import { useTickets } from '../state/useTickets.ts'
 
 const ROLE_DESCRIPTIONS = {
@@ -27,8 +26,8 @@ export function DashboardPage() {
   const tickets = visibleTickets
   const inbox = buildInbox(tickets, viewer)
   const activeTickets = tickets.filter(isActiveTicket)
-  const departmentQueue = tickets.filter((ticket) => isActiveTicket(ticket) && ticket.toDepartment === viewer.department)
-  const departmentTickets = tickets.filter((ticket) => ticket.toDepartment === viewer.department)
+  const departmentQueue = tickets.filter((ticket) => isActiveTicket(ticket) && belongsToDepartment(viewer, ticket.toDepartment))
+  const departmentTickets = tickets.filter((ticket) => belongsToDepartment(viewer, ticket.toDepartment))
   // Heads watch the whole department; members watch what involves them
   const overdueScope = role === 'head' ? departmentTickets : tickets
   const overdueTickets = overdueScope.filter((ticket) => isTicketOverdue(ticket, now))
@@ -60,7 +59,7 @@ export function DashboardPage() {
 
   const queuePanel = (
     <TicketListPanel
-      title={`Hàng đợi ${viewer.department}`}
+      title={`Hàng đợi ${viewer.departments.join(', ')}`}
       emptyTitle="Hàng đợi phòng ban đang trống"
       emptyDescription="Phòng bạn hiện không có yêu cầu nào chưa xử lý."
       tickets={departmentQueue}
@@ -111,7 +110,7 @@ export function DashboardPage() {
 
       {role === 'head' && (
         <div className="mb-6">
-          <StatusBreakdown title={`Phân bổ yêu cầu của ${viewer.department}`} tickets={departmentTickets} />
+          <StatusBreakdown title={`Phân bổ yêu cầu của ${viewer.departments.join(', ')}`} tickets={departmentTickets} />
         </div>
       )}
 
@@ -126,7 +125,6 @@ export function DashboardPage() {
           <>
             {inboxPanel}
             <div className="flex flex-col gap-6">
-              <TransferApprovalPanel />
               {queuePanel}
               {overduePanel}
             </div>

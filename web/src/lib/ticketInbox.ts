@@ -1,4 +1,4 @@
-import { isActiveTicket } from '../domain/ticket.ts'
+import { belongsToDepartment, isActiveTicket } from '../domain/ticket.ts'
 import type { Ticket, Viewer } from '../domain/ticket.ts'
 
 export type InboxReason = 'assign' | 'work' | 'reply' | 'confirm' | 'approve'
@@ -19,7 +19,7 @@ const INBOX_RULES: { reason: InboxReason; label: string; matches: (ticket: Ticke
     reason: 'approve',
     label: 'Duyệt nghiệm thu',
     matches: (ticket, viewer) =>
-      viewer.isDepartmentHead && ticket.fromDepartment === viewer.department && ticket.status === 'pending_approval',
+      viewer.isDepartmentHead && belongsToDepartment(viewer, ticket.fromDepartment) && ticket.status === 'pending_approval',
   },
   {
     reason: 'reply',
@@ -30,7 +30,7 @@ const INBOX_RULES: { reason: InboxReason; label: string; matches: (ticket: Ticke
     reason: 'assign',
     label: 'Chờ phân công',
     matches: (ticket, viewer) =>
-      viewer.isDepartmentHead && ticket.toDepartment === viewer.department && ticket.status === 'open' && !ticket.assigneeName,
+      viewer.isDepartmentHead && belongsToDepartment(viewer, ticket.toDepartment) && ticket.status === 'open' && !ticket.assigneeName,
   },
   {
     reason: 'work',

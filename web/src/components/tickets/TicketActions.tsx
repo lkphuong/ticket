@@ -51,7 +51,7 @@ interface TicketActionsProps {
 
 function AssignSection({ ticket, onAssign }: Pick<TicketActionsProps, 'ticket' | 'onAssign'>) {
   const { members, isLoading } = useMemberDirectory()
-  const candidates = members.filter((member) => member.department === ticket.toDepartment)
+  const candidates = members.filter((member) => member.departments.includes(ticket.toDepartment))
   const [selected, setSelected] = useState(ticket.assigneeName ?? '')
 
   return (

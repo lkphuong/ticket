@@ -50,7 +50,7 @@ export function AvatarSettings() {
         Ảnh đại diện
       </h3>
       <div className="flex items-center gap-4">
-        <Avatar department={viewer.department} sizeClass="size-16" attachmentId={viewer.avatarAttachmentId} />
+        <Avatar department={viewer.departments[0]} sizeClass="size-16" attachmentId={viewer.avatarAttachmentId} />
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={isSaving} onClick={() => fileInputRef.current?.click()}>
             {viewer.avatarAttachmentId ? 'Đổi ảnh' : 'Tải ảnh lên'}

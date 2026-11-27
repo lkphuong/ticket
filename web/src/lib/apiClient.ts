@@ -28,7 +28,7 @@ export interface PageMeta {
 export interface DirectoryMember {
   readonly username: string
   readonly name: string
-  readonly department: string
+  readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
 }
@@ -37,25 +37,11 @@ export interface UserSessionProfile {
   readonly id: string
   readonly username: string
   readonly name: string
-  readonly department: string
+  readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
   readonly email?: string
   readonly avatarAttachmentId?: string
-}
-
-export type DepartmentTransferStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
-
-export interface DepartmentTransfer {
-  readonly id: string
-  readonly username: string
-  readonly memberName: string
-  readonly fromDepartment: string
-  readonly toDepartment: string
-  readonly status: DepartmentTransferStatus
-  readonly requestedAt: string
-  readonly decidedAt?: string
-  readonly rejectReason?: string
 }
 
 export interface AuthLoginResponse {
@@ -419,34 +405,6 @@ export class ApiClient {
     unregisterDevice: async (token: string): Promise<void> => {
       await this.request(`/notifications/devices/${encodeURIComponent(token)}`, {
         method: 'DELETE',
-      })
-    },
-  }
-
-  readonly departmentTransfers = {
-    // Latest request of the signed-in member, or null when none was ever filed
-    mine: async (): Promise<{ transfer: DepartmentTransfer | null }> => {
-      return this.request('/department-transfers/mine', { method: 'GET' })
-    },
-    request: async (toDepartment: string): Promise<{ transfer: DepartmentTransfer }> => {
-      return this.request('/department-transfers', {
-        method: 'POST',
-        body: JSON.stringify({ toDepartment }),
-      })
-    },
-    cancelMine: async (): Promise<void> => {
-      await this.request('/department-transfers/mine', { method: 'DELETE' })
-    },
-    incoming: async (): Promise<{ transfers: DepartmentTransfer[] }> => {
-      return this.request('/department-transfers/incoming', { method: 'GET' })
-    },
-    approve: async (id: string): Promise<{ transfer: DepartmentTransfer }> => {
-      return this.request(`/department-transfers/${encodeURIComponent(id)}/approve`, { method: 'POST' })
-    },
-    reject: async (id: string, reason: string): Promise<{ transfer: DepartmentTransfer }> => {
-      return this.request(`/department-transfers/${encodeURIComponent(id)}/reject`, {
-        method: 'POST',
-        body: JSON.stringify({ reason }),
       })
     },
   }

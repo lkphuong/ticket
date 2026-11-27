@@ -36,7 +36,7 @@ export function toDomainViewer(session: AuthenticatedRequest['viewer']): Viewer 
   }
   return {
     name: session.name,
-    department: session.department as Department,
+    departments: [...session.departments] as Department[],
     isDepartmentHead: session.isDepartmentHead,
   }
 }

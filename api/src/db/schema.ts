@@ -28,7 +28,7 @@ export interface MemberDocument {
   _id: string
   username: string
   name: string
-  department: string
+  departments: string[]
   role: 'staff' | 'head'
   isDepartmentHead: boolean
   isActive: boolean
@@ -185,12 +185,12 @@ export const COLLECTION_VALIDATORS: Record<string, Record<string, unknown>> = {
   [COLLECTION_NAMES.MEMBERS]: {
     $jsonSchema: {
       bsonType: 'object',
-      required: ['username', 'name', 'department', 'role'],
+      required: ['username', 'name', 'departments', 'role'],
       properties: {
         _id: { bsonType: ['string', 'objectId'] },
         username: { bsonType: 'string', minLength: 1 },
         name: { bsonType: 'string', minLength: 1 },
-        department: { bsonType: 'string', minLength: 1 },
+        departments: { bsonType: 'array', minItems: 1, items: { bsonType: 'string', minLength: 1 } },
         role: { enum: ['staff', 'head'] },
         isDepartmentHead: { bsonType: 'bool' },
         isActive: { bsonType: 'bool' },
@@ -228,7 +228,7 @@ export interface SessionDocument {
   userId: string
   username: string
   name: string
-  department: string
+  departments: readonly string[]
   role: 'staff' | 'head'
   isDepartmentHead: boolean
   expiresAt: Date

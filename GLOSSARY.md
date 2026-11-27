@@ -9,11 +9,11 @@ Một yêu cầu dịch vụ do một phòng ban gửi đến phòng ban khác, 
 _Avoid_: Request, Case, Service Request
 
 **Phòng gửi / Phòng tiếp nhận**:
-Phòng của người tạo Ticket và phòng chịu trách nhiệm xử lý Ticket.
+Phòng đứng tên tạo Ticket và phòng chịu trách nhiệm xử lý Ticket. Người thuộc nhiều phòng phải chọn một Phòng gửi khi tạo; Phòng gửi khác Phòng tiếp nhận.
 _Avoid_: Phòng nguồn, phòng đích
 
 **Nhân viên**:
-Người dùng của danh bạ công ty không thuộc nhóm `TTNV_TBP`, tạo Ticket và nghiệm thu kết quả. Khi được giao một Ticket thì đóng vai Chuyên viên của Ticket đó.
+Người dùng của danh bạ công ty không thuộc nhóm `TTNV_TBP`, tạo Ticket và nghiệm thu kết quả. Có thể thuộc nhiều phòng ban; phòng đầu tiên theo mã phòng là phòng chính. Khi được giao một Ticket thì đóng vai Chuyên viên của Ticket đó.
 _Avoid_: Staff, User
 
 **Chuyên viên**:
@@ -21,7 +21,7 @@ Nhân viên đang được giao xử lý một Ticket. Không phải vai trò t�
 _Avoid_: Handler (như một vai trò)
 
 **Trưởng phòng**:
-Người thuộc nhóm `TTNV_TBP` của danh bạ công ty, quản lý một phòng ban, nhận hàng đợi Ticket gửi đến phòng và phân công Chuyên viên.
+Người thuộc nhóm `TTNV_TBP` của danh bạ công ty, quản lý mọi phòng ban mình thuộc về, nhận hàng đợi Ticket gửi đến phòng và phân công Chuyên viên.
 _Avoid_: Quản lý, Manager
 
 **Kết cục đóng**:
@@ -61,7 +61,7 @@ Khuôn nhập sẵn của một phòng tiếp nhận để người gửi khởi
 _Avoid_: Template (trong lời nói)
 
 **Luân chuyển**:
-Việc Nhân viên chuyển sang phòng ban khác. Nhân viên gửi yêu cầu, chỉ có hiệu lực khi Trưởng phòng của phòng hiện tại xác nhận; Nhân viên đang phụ trách Ticket chưa xử lý xong thì chưa được duyệt luân chuyển.
+Việc Nhân viên rời một phòng ban để sang phòng ban khác. Nhân viên gửi yêu cầu và chọn phòng muốn rời nếu thuộc nhiều phòng; chỉ có hiệu lực khi Trưởng phòng của phòng bị rời xác nhận. Nhân viên đang phụ trách Ticket chưa xử lý xong tại phòng bị rời thì chưa được duyệt luân chuyển; các phòng còn lại giữ nguyên.
 _Avoid_: Chuyển phòng, Transfer
 
 **Thông báo**:

@@ -13,9 +13,9 @@ import { MongoTicketStore } from './mongoTicketStore.ts'
 const SEED_TIME = new Date('2026-11-05T12:00:00Z')
 const PAGE_SIZE = 3
 
-const STAFF: Viewer = { name: 'Nguyễn Minh Anh', department: 'Kinh doanh', isDepartmentHead: false }
-const HEAD: Viewer = { name: 'Trần Quốc Bảo', department: 'Kinh doanh', isDepartmentHead: true }
-const EXECUTIVE: Viewer = { name: 'Người xem toàn công ty', department: 'Công nghệ thông tin', isDepartmentHead: false, isExecutive: true }
+const STAFF: Viewer = { name: 'Nguyễn Minh Anh', departments: ['Kinh doanh'], isDepartmentHead: false }
+const HEAD: Viewer = { name: 'Trần Quốc Bảo', departments: ['Kinh doanh'], isDepartmentHead: true }
+const EXECUTIVE: Viewer = { name: 'Người xem toàn công ty', departments: ['Công nghệ thông tin'], isDepartmentHead: false, isExecutive: true }
 
 function withFilters(overrides: Partial<TicketFilters>): TicketFilters {
   return { ...DEFAULT_TICKET_FILTERS, ...overrides }
@@ -187,7 +187,7 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
 
       const counts = await store.members.countByDepartment()
 
-      expect(counts['Kinh doanh']).toBe(all.filter((m) => m.department === 'Kinh doanh').length)
+      expect(counts['Kinh doanh']).toBe(all.filter((m) => m.departments.includes('Kinh doanh')).length)
       expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(all.length)
     })
 

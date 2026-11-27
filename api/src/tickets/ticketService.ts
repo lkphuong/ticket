@@ -9,8 +9,10 @@ import {
   canEditPriority,
   canTransition,
   canViewTicket,
+  belongsToDepartment,
   deriveDepartmentCodePrefix,
   isActiveTicket,
+  resolveActorDepartment,
   REOPEN_MAX_DAYS,
   STATUS_LABELS,
   validateNewTicket,
@@ -36,6 +38,7 @@ export interface CreateTicketInput {
   readonly purpose: string
   readonly expectedResult: string
   readonly priority: TicketPriority
+  readonly fromDepartment?: string
   readonly toDepartment: string
   readonly dueDate?: string
   readonly attachments?: Array<{
@@ -50,7 +53,7 @@ export interface CreateTicketInput {
 export interface TicketCreator {
   readonly username: string
   readonly name: string
-  readonly department: string
+  readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
 }
@@ -80,6 +83,28 @@ export class TicketValidationError extends Error {
 }
 
 const BYTES_PER_KB = 1024
+
+// Projects the acting member onto the domain viewer used by permission and validation rules
+function toViewer(creator: TicketCreator): Viewer {
+  return {
+    name: creator.name,
+    departments: [...creator.departments] as Department[],
+    isDepartmentHead: creator.isDepartmentHead,
+    role: creator.role,
+  }
+}
+
+// Records the department the ticket ties the actor to, since a member may belong to several
+function toActor(ticket: Ticket, creator: TicketCreator): TicketActor {
+  return { name: creator.name, department: resolveActorDepartment(ticket, toViewer(creator)) }
+}
+
+// A member of one department needs no choice; a member of several must state which one is sending
+function resolveSendingDepartment(requested: string | undefined, creator: TicketCreator): string {
+  const trimmed = requested?.trim() ?? ''
+  if (trimmed) return trimmed
+  return creator.departments.length === 1 ? creator.departments[0] : ''
+}
 
 // Converts a client-supplied attachment into the domain shape, rejecting references that cannot be uploaded files
 function normalizeAttachment(att: NonNullable<CreateTicketInput['attachments']>[number]) {
@@ -144,11 +169,7 @@ export class TicketService {
   // Creates a validated work ticket and safely allocates an incremental sequential ID
   async createTicket(input: CreateTicketInput, creator: TicketCreator): Promise<Ticket> {
     const now = this.clock()
-    const domainViewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.isDepartmentHead,
-    }
+    const domainViewer = toViewer(creator)
 
     // 1. Resolve default due date from SLA if not explicitly provided
     let resolvedDueDate = input.dueDate?.trim() || ''
@@ -166,6 +187,7 @@ export class TicketService {
       purpose: input.purpose ?? '',
       expectedResult: input.expectedResult ?? '',
       priority: input.priority,
+      fromDepartment: resolveSendingDepartment(input.fromDepartment, creator) as Department,
       toDepartment: (input.toDepartment ?? '') as Department,
       dueDate: resolvedDueDate,
       attachments: (input.attachments ?? []).map(normalizeAttachment),
@@ -203,7 +225,7 @@ export class TicketService {
     }
 
     // 1. Enforce receiving department head authority
-    if (creator.role !== 'head' || !creator.isDepartmentHead || creator.department !== ticket.toDepartment) {
+    if (creator.role !== 'head' || !creator.isDepartmentHead || !belongsToDepartment(creator, ticket.toDepartment)) {
       throw new TicketAuthorizationError('Chỉ Trưởng phòng của phòng tiếp nhận mới được phân công Ticket.')
     }
 
@@ -216,7 +238,7 @@ export class TicketService {
 
     // 3. Ensure designated assignee is an active member belonging to the receiving department
     const candidates = await this.store.members.findByNames([assigneeName])
-    const targetMember = candidates.find((m) => m.department === ticket.toDepartment && m.isActive)
+    const targetMember = candidates.find((m) => belongsToDepartment(m, ticket.toDepartment) && m.isActive)
     if (!targetMember) {
       throw new TicketValidationError('Người được giao phải là thành viên đang hoạt động của phòng tiếp nhận.', {
         assigneeName: 'Người được giao không thuộc phòng tiếp nhận hoặc đã bị khóa.',
@@ -225,7 +247,7 @@ export class TicketService {
 
     const now = this.clock()
     const timestamp = now.toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
 
     // 4. Record handoff or initial assignment in history
     const history = ticket.assignmentHistory ? [...ticket.assignmentHistory] : []
@@ -274,11 +296,7 @@ export class TicketService {
       })
     }
 
-    const viewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.isDepartmentHead,
-    }
+    const viewer = toViewer(creator)
 
     if (!canEditPriority(ticket, viewer)) {
       throw new TicketAuthorizationError('Bạn không có quyền thay đổi mức ưu tiên cho Ticket này.')
@@ -308,11 +326,7 @@ export class TicketService {
       throw new TicketNotFoundError()
     }
 
-    const viewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.isDepartmentHead,
-    }
+    const viewer = toViewer(creator)
 
     if (!canEditDueDate(ticket, viewer)) {
       throw new TicketAuthorizationError('Bạn không có quyền thay đổi hạn chót cho Ticket này.')
@@ -405,7 +419,7 @@ export class TicketService {
 
     const now = this.clock()
     const timestamp = now.toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = ticket.statusHistory ? [...ticket.statusHistory] : []
 
     let updatedDueDate = ticket.dueDate
@@ -473,11 +487,7 @@ export class TicketService {
       throw new TicketNotFoundError()
     }
 
-    const domainViewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.isDepartmentHead,
-    }
+    const domainViewer = toViewer(creator)
 
     // 1. Enforce visibility boundary: users cannot comment on inaccessible tickets
     if (!canViewTicket(ticket, domainViewer)) {
@@ -502,13 +512,7 @@ export class TicketService {
     const timestamp = now.toISOString()
     const parsedAttachments = attachments.map(normalizeAttachment)
 
-    const comment = buildComment(
-      trimmedBody,
-      creator.name,
-      creator.department as Department,
-      now,
-      parsedAttachments,
-    )
+    const comment = buildComment(trimmedBody, creator.name, resolveActorDepartment(ticket, domainViewer), now, parsedAttachments)
 
     const comments = [...ticket.comments, comment]
     let nextStatus = ticket.status
@@ -534,7 +538,7 @@ export class TicketService {
         }
       }
 
-      const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+      const actor = toActor(ticket, creator)
       statusHistory.push({
         status: 'in_progress',
         at: timestamp,
@@ -596,7 +600,7 @@ export class TicketService {
 
     const now = this.clock()
     const timestamp = now.toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = ticket.statusHistory ? [...ticket.statusHistory] : []
 
     statusHistory.push({
@@ -631,7 +635,7 @@ export class TicketService {
     const ticket = await this.requirePendingApproval(ticketId, creator, 'duyệt nghiệm thu')
 
     const timestamp = this.clock().toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = [...(ticket.statusHistory ?? []), { status: 'closed' as const, at: timestamp, actor }]
 
     const updatedTicket: Ticket = { ...ticket, status: 'closed', statusHistory, updatedAt: timestamp }
@@ -659,7 +663,7 @@ export class TicketService {
     }
 
     const timestamp = this.clock().toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = [
       ...(ticket.statusHistory ?? []),
       { status: 'in_progress' as const, at: timestamp, reason: trimmedReason, actor },
@@ -693,15 +697,10 @@ export class TicketService {
       throw new TicketNotFoundError()
     }
 
-    const viewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.role === 'head' && creator.isDepartmentHead,
-      role: creator.role,
-    }
+    const viewer: Viewer = { ...toViewer(creator), isDepartmentHead: creator.role === 'head' && creator.isDepartmentHead }
 
     // Authority is checked before state so outsiders learn nothing about the ticket's progress
-    if (!viewer.isDepartmentHead || viewer.department !== ticket.fromDepartment) {
+    if (!viewer.isDepartmentHead || !belongsToDepartment(viewer, ticket.fromDepartment)) {
       throw new TicketAuthorizationError(`Chỉ Trưởng phòng của phòng gửi mới có quyền ${actionLabel}.`)
     }
 
@@ -742,7 +741,7 @@ export class TicketService {
 
     const now = this.clock()
     const timestamp = now.toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = ticket.statusHistory ? [...ticket.statusHistory] : []
 
     statusHistory.push({
@@ -821,7 +820,7 @@ export class TicketService {
       })
     }
 
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = ticket.statusHistory ? [...ticket.statusHistory] : []
 
     statusHistory.push({
@@ -860,11 +859,7 @@ export class TicketService {
       throw new TicketNotFoundError()
     }
 
-    const domainViewer: Viewer = {
-      name: creator.name,
-      department: creator.department as Department,
-      isDepartmentHead: creator.isDepartmentHead,
-    }
+    const domainViewer = toViewer(creator)
 
     // 1. Only requester or receiving department head can cancel
     if (!canCancel(ticket, domainViewer)) {
@@ -887,7 +882,7 @@ export class TicketService {
 
     const now = this.clock()
     const timestamp = now.toISOString()
-    const actor: TicketActor = { name: creator.name, department: creator.department as Department }
+    const actor = toActor(ticket, creator)
     const statusHistory = ticket.statusHistory ? [...ticket.statusHistory] : []
 
     statusHistory.push({

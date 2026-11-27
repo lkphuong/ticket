@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PRIORITY_LABELS, TICKET_PRIORITIES } from '../domain/ticket.ts'
-import type { Department, NewTicketInput } from '../domain/ticket.ts'
+import type { Department, NewTicketInput, Viewer } from '../domain/ticket.ts'
+import { belongsToDepartment } from '../domain/ticket.ts'
 import { apiClient } from '../lib/apiClient.ts'
 import { describeOversizedFiles, selectAttachmentFiles } from '../lib/attachmentFiles.ts'
 import type { PickedFile } from '../lib/attachmentFiles.ts'
@@ -28,15 +29,19 @@ const MILLISECONDS_IN_DAY = 86400000
 
 const PRIORITY_OPTIONS = TICKET_PRIORITIES.map((priority) => ({ value: priority, label: PRIORITY_LABELS[priority] }))
 
-const EMPTY_INPUT: NewTicketInput = {
-  title: '',
-  description: '',
-  purpose: '',
-  expectedResult: '',
-  priority: 'medium',
-  toDepartment: '',
-  dueDate: '',
-  attachments: [],
+// A member of a single department sends from it automatically; a member of several must choose
+function buildEmptyInput(viewer: Viewer): NewTicketInput {
+  return {
+    title: '',
+    description: '',
+    purpose: '',
+    expectedResult: '',
+    priority: 'medium',
+    fromDepartment: viewer.departments.length === 1 ? viewer.departments[0] : '',
+    toDepartment: '',
+    dueDate: '',
+    attachments: [],
+  }
 }
 
 export function NewTicketPage() {
@@ -45,7 +50,7 @@ export function NewTicketPage() {
   const { notify } = useToast()
   const { departments } = useDepartmentDirectory()
   const navigate = useNavigate()
-  const [input, setInput] = useState<NewTicketInput>(EMPTY_INPUT)
+  const [input, setInput] = useState<NewTicketInput>(() => buildEmptyInput(viewer))
   const [errors, setErrors] = useState<NewTicketErrors>({})
   const [todayIso] = useState(() => toIsoDate(new Date()))
   const [pickedFiles, setPickedFiles] = useState<PickedFile[]>([])
@@ -61,7 +66,8 @@ export function NewTicketPage() {
     const calculatedIsoDate = toIsoDate(suggestedTarget)
 
     setInput({
-      ...EMPTY_INPUT,
+      ...buildEmptyInput(viewer),
+      fromDepartment: input.fromDepartment,
       ...template.values,
       toDepartment: template.targetDepartment,
       dueDate: calculatedIsoDate,
@@ -73,7 +79,7 @@ export function NewTicketPage() {
   }
 
   function clearTemplate() {
-    setInput(EMPTY_INPUT)
+    setInput(buildEmptyInput(viewer))
     setPickedFiles([])
     setSelectedTemplateId(null)
     setErrors({})
@@ -117,17 +123,25 @@ export function NewTicketPage() {
     }
   }
 
-  const departmentOptions = departments.filter((department) => department !== viewer.department).map((department) => ({
+  const hasSeveralDepartments = viewer.departments.length > 1
+  const sendingOptions = viewer.departments.map((department) => ({
     value: department,
     label: department,
     leading: <DepartmentTile department={department} />,
   }))
+  const departmentOptions = departments.filter((department) => department !== input.fromDepartment).map((department) => ({
+    value: department,
+    label: department,
+    leading: <DepartmentTile department={department} />,
+  }))
+  const isSendingBetweenOwnDepartments =
+    input.toDepartment !== '' && input.fromDepartment !== '' && belongsToDepartment(viewer, input.toDepartment)
 
   return (
     <>
       <PageHeader
         title="Tạo yêu cầu hỗ trợ"
-        description={`Khởi tạo yêu cầu từ phòng ${viewer.department} gửi đến phòng ban nghiệp vụ tương ứng. Trưởng phòng nhận sẽ tiếp nhận và điều phối chuyên viên xử lý.`}
+        description={`Khởi tạo yêu cầu từ phòng ${input.fromDepartment || viewer.departments.join(', ')} gửi đến phòng ban nghiệp vụ tương ứng. Trưởng phòng nhận sẽ tiếp nhận và điều phối chuyên viên xử lý.`}
       />
 
       <section aria-labelledby="templates-heading" className="mb-6 rounded-lg border border-line bg-surface p-4 shadow-lift">
@@ -183,6 +197,20 @@ export function NewTicketPage() {
             />
           </FormField>
 
+          {hasSeveralDepartments && (
+            <FormField id="fromDepartment" label="Phòng ban gửi" hint="Bạn thuộc nhiều phòng ban; hãy chọn phòng đứng tên yêu cầu này." error={errors.fromDepartment}>
+              <Select<NewTicketInput['fromDepartment']>
+                id="fromDepartment"
+                value={input.fromDepartment}
+                options={sendingOptions}
+                onChange={(value) => update('fromDepartment', value as Department)}
+                placeholder="Chọn phòng ban gửi"
+                invalid={Boolean(errors.fromDepartment)}
+                describedBy={errors.fromDepartment ? 'fromDepartment-error' : undefined}
+              />
+            </FormField>
+          )}
+
           <div className="grid gap-5 sm:grid-cols-2">
             <FormField id="toDepartment" label="Phòng ban tiếp nhận & xử lý" error={errors.toDepartment}>
               <Select<NewTicketInput['toDepartment']>
@@ -204,6 +232,12 @@ export function NewTicketPage() {
               />
             </FormField>
           </div>
+
+          {isSendingBetweenOwnDepartments && (
+            <p role="status" className="text-xs text-ink-muted">
+              Phòng {input.toDepartment} cũng là phòng của bạn. Bạn vẫn có thể được giao xử lý chính yêu cầu này.
+            </p>
+          )}
 
           <FormField
             id="description"

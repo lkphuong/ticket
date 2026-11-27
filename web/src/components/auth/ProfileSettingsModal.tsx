@@ -1,9 +1,8 @@
-// Modal where signed-in users manage their avatar, department and notification opt-in
+// Modal where signed-in users manage their avatar and notification opt-in
 
 import type { PushNotificationControls } from '../../lib/usePushNotifications.ts'
 import { useAuth } from '../../state/useAuth.ts'
 import { AvatarSettings } from '../profile/AvatarSettings.tsx'
-import { DepartmentTransferSettings } from '../profile/DepartmentTransferSettings.tsx'
 import { PushNotificationToggle } from '../profile/PushNotificationToggle.tsx'
 import { Button } from '../ui/Button.tsx'
 
@@ -33,7 +32,6 @@ export function ProfileSettingsModal({ isOpen, onClose, push }: ProfileSettingsM
 
         <div className="flex flex-col gap-6">
           <AvatarSettings />
-          <DepartmentTransferSettings />
           <PushNotificationToggle push={push} />
         </div>
 

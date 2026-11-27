@@ -55,7 +55,7 @@ export function createAuthMiddleware(sessionService: ISessionService, memberRepo
     req.viewer = {
       ...session,
       name: member.name,
-      department: member.department,
+      departments: member.departments,
       role: member.role,
       isDepartmentHead: member.isDepartmentHead,
     }

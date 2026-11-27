@@ -16,7 +16,7 @@ export function createMemberDirectoryRouter(members: IMemberRepository, authMidd
         .map((member) => ({
           username: member.username,
           name: member.name,
-          department: member.department,
+          departments: member.departments,
           role: member.role,
           isDepartmentHead: member.isDepartmentHead,
         })),

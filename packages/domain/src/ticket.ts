@@ -113,6 +113,8 @@ export interface NewTicketInput {
   purpose: string
   expectedResult: string
   priority: TicketPriority
+  // Department the requester files on behalf of; one of the requester's own departments
+  fromDepartment: Department | ''
   toDepartment: Department | ''
   dueDate: string
   attachments: TicketAttachment[]
@@ -122,7 +124,8 @@ export interface Viewer {
   id?: string
   username?: string
   name: string
-  department: Department
+  // Every department the member belongs to; the first is the primary department
+  departments: Department[]
   isDepartmentHead: boolean
   role?: 'staff' | 'head' | 'admin'
   isAdmin?: boolean
