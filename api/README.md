@@ -5,7 +5,7 @@ Express API backed by MongoDB, executed with Bun.
 ## Setup
 
 1. Install dependencies from the repository root: `bun install`.
-2. Copy `api/.env.example` to `api/.env` and configure `MONGODB_URI` and `MONGODB_DB_NAME` (along with `PORT` and `NODE_ENV` when necessary). The `.env` file is git-ignored. `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `OTP_HMAC_SECRET` are required in production (the API refuses to start without them); in development, codes are logged or recorded instead of emailed and hashed with a per-process random secret. Uploaded ticket attachments are written to `UPLOAD_DIR` (default `./uploads`, git-ignored); point it at a persistent volume in deployed environments.
+2. Copy `api/.env.example` to `api/.env` and configure `MONGODB_URI` and `MONGODB_DB_NAME` (along with `PORT` and `NODE_ENV` when necessary). The `.env` file is git-ignored. The `MSSQL_*` variables (corporate directory) are required in production and the API refuses to start without them; in development they are optional and sample employees are used instead. Uploaded ticket attachments are written to `UPLOAD_DIR` (default `./uploads`, git-ignored); point it at a persistent volume in deployed environments.
 3. If the database already holds older collections, run `bun run db:drop` (lists collections, requires typing DROP).
 4. Apply index schema initialization: `bun run db:migrate` (from `api/` or the repository root; the server also ensures indexes automatically on startup).
 5. Load demo master data: `bun run db:seed`.
@@ -30,7 +30,7 @@ Registration emails a 6 digit code valid for 10 minutes, stored only as an HMAC-
 ## Collections
 
 - `tickets`: Ticket aggregate roots with embedded attachments, comments, status transitions, and assignment history.
-- `members`: Staff and administrator profiles, credentials, department links, and the optional avatar attachment id.
+- `members`: Local mirror of directory accounts (profile, role, department) plus the optional avatar attachment id. No credentials are stored.
 - `departments`: Organization divisions and prefix codes for ticket code generation.
 - `request_templates`: Predefined ticket request forms configured per department.
 - `default_slas`: Standard response and resolution hour thresholds by priority tier.
@@ -47,8 +47,8 @@ Registration emails a 6 digit code valid for 10 minutes, stored only as an HMAC-
 - It is idempotent: documents that already exist are never duplicated, preserving operational data.
 - `bun run db:seed -- --reset` removes existing documents from application collections first after typed confirmation (or accepts `--yes` for automation).
 - Seeding is rejected when `NODE_ENV=production`.
-- Every seeded account, including `admin`, uses the initial password `ticket123`.
-- `bun run db:seed -- --admin-only` seeds just the `admin` account (password from `ADMIN_INITIAL_PASSWORD`, changed at first login) and default SLAs, so the admin sets up departments, members and templates. Combine with `--reset` to start from an empty database.
+- Seeded sample accounts sign in through the development demo directory with the pin `ticket123`.
+- `bun run db:seed -- --catalog-only` seeds just the default SLAs and is the only seed allowed in production. Combine with `--reset` to start from an empty database.
 
 ## Tests
 
@@ -56,4 +56,4 @@ Registration emails a 6 digit code valid for 10 minutes, stored only as an HMAC-
 
 ## Deployment
 
-Supply `MONGODB_URI`, `MONGODB_DB_NAME`, `NODE_ENV`, `PORT`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `OTP_HMAC_SECRET` and `UPLOAD_DIR` environment variables, then execute `bun run start`.
+Supply `MONGODB_URI`, `MONGODB_DB_NAME`, `NODE_ENV`, `PORT`, the `MSSQL_*` variables and `UPLOAD_DIR` environment variables, then execute `bun run start`.

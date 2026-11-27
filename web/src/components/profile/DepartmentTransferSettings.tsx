@@ -5,7 +5,7 @@ import { ApiError, apiClient } from '../../lib/apiClient.ts'
 import type { DepartmentTransfer } from '../../lib/apiClient.ts'
 import { useToast } from '../../lib/toastContext.ts'
 import { useAuth } from '../../state/useAuth.ts'
-import { useRegistrationDirectory } from '../auth/useRegistrationDirectory.ts'
+import { useDepartmentDirectory } from '../../state/useDepartmentDirectory.ts'
 import { Button } from '../ui/Button.tsx'
 import { Select } from '../ui/Select.tsx'
 
@@ -19,7 +19,7 @@ function describeLatestRequest(transfer: DepartmentTransfer): string | null {
 export function DepartmentTransferSettings() {
   const { viewer } = useAuth()
   const { notify } = useToast()
-  const { departments } = useRegistrationDirectory()
+  const { departments } = useDepartmentDirectory()
   const [latest, setLatest] = useState<DepartmentTransfer | null>(null)
   const [target, setTarget] = useState('')
   const [error, setError] = useState('')

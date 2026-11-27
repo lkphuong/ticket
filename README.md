@@ -13,8 +13,14 @@ Internal ticket management system: a React web client, an Express API on MongoDB
 1. Install dependencies from the repository root: `bun install`.
 2. API: copy `api/.env.example` to `api/.env` and set at least `MONGODB_URI` and `MONGODB_DB_NAME`.
 3. Web: copy `web/.env.example` to `web/.env.local` and fill in the Firebase web app values (optional; without them browser push is hidden).
-4. Initialize indexes and demo data: `bun run db:migrate` then `bun run db:seed`.
+4. Initialize indexes and demo data: `bun run db:migrate` then `bun run db:seed`. Without `MSSQL_*` set, development signs in against sample employees (sale code is the username, pin `ticket123`). With them set, sign in uses real directory accounts.
 5. Start both servers in separate terminals: `bun run dev:api` (port 3001) and `bun run dev:web` (proxies `/api` to the API).
+
+## Sign in and permissions
+
+- Accounts are not created in this app. Employees sign in with their `sale` code and `pin` from the corporate SQL Server directory (`NhanVien2`).
+- Role comes from `Groups_IC` membership (via `Groups_Managers_IC`): the group coded `TTNV_TBP` makes a Department Head, every other account is Staff. An account without an in-service department in `NhanVien_PhongBan`, cannot sign in.
+- Departments come from `Dept` and are mirrored into MongoDB at startup and on sign in. See `docs/adr/0001-mssql-identity.md`.
 
 ## Push notifications (Firebase Cloud Messaging)
 
@@ -31,6 +37,6 @@ Internal ticket management system: a React web client, an Express API on MongoDB
 ## Deployment
 
 1. Deploy from the `production` branch.
-2. Provide API environment variables: `NODE_ENV=production`, `PORT`, `MONGODB_URI`, `MONGODB_DB_NAME`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `OTP_HMAC_SECRET`, `UPLOAD_DIR` (persistent volume), and the three `FIREBASE_*` variables. In production the API refuses to start without the Resend and OTP variables.
+2. Provide API environment variables: `NODE_ENV=production`, `PORT`, `MONGODB_URI`, `MONGODB_DB_NAME`, the corporate directory login `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_DATABASE`, `MSSQL_USER`, `MSSQL_PASSWORD` (a read-only account), optionally `MSSQL_ENCRYPT`, `TICKET_HEAD_GROUP_CODE`, `UPLOAD_DIR` (persistent volume), and the three `FIREBASE_*` variables. In production the API refuses to start without the `MSSQL_*` connection variables.
 3. Start the API with `bun run start` from `api/`. Seeding is rejected when `NODE_ENV=production`.
 4. Build the client with `VITE_*` variables set at build time: `bun run build --filter web`, then serve `web/dist` as static files with `/api` routed to the API.

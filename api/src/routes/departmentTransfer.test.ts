@@ -3,8 +3,9 @@ import request from 'supertest'
 import { createApp } from '../app.ts'
 import { loadEnvironmentConfig } from '../config/environment.ts'
 import { seedDatabase } from '../db/seed.ts'
+import { buildDemoDepartments, createDemoIdentityProvider } from '../identity/demoDirectory.ts'
+import { ACTIVE_DIRECTORY_STATUS } from '../identity/identityProvider.ts'
 import { InMemoryTicketStore } from '../repositories/inMemoryTicketStore.ts'
-import type { DbMember } from '../repositories/interfaces.ts'
 
 const PASSWORD = 'ticket123'
 const SOURCE_DEPARTMENT = 'Kinh doanh'
@@ -17,22 +18,22 @@ describe('Department transfer requests', () => {
   async function setup() {
     const store = new InMemoryTicketStore()
     await seedDatabase(store, new Date('2026-11-05T12:00:00Z'))
-    const passwordHash = await Bun.password.hash(PASSWORD, { algorithm: 'bcrypt', cost: 4 })
+    const config = loadEnvironmentConfig({ NODE_ENV: 'development' })
+    const identityProvider = createDemoIdentityProvider(config)
     // A member without assigned tickets, so only the rule under test can block the move
-    const idleStaff: DbMember = {
+    identityProvider.addAccount({
       id: crypto.randomUUID(),
-      username: IDLE_STAFF_USERNAME,
+      code: IDLE_STAFF_USERNAME,
+      sale: IDLE_STAFF_USERNAME,
       name: 'Nhân Viên Rảnh',
-      department: SOURCE_DEPARTMENT,
-      role: 'staff',
-      isDepartmentHead: false,
+      pin: PASSWORD,
       isActive: true,
-      passwordHash,
-      requiresPasswordChange: false,
-      isVerified: true,
-    }
-    await store.members.save(idleStaff)
-    const app = createApp(loadEnvironmentConfig({ NODE_ENV: 'development' }), { store })
+      isLocked: false,
+      status: ACTIVE_DIRECTORY_STATUS,
+      groupCodes: [],
+      departments: buildDemoDepartments().filter((department) => department.name === SOURCE_DEPARTMENT),
+    })
+    const app = createApp(config, { store, identityProvider })
 
     async function login(username: string): Promise<string> {
       const res = await request(app).post('/api/auth/login').send({ username, password: PASSWORD })

@@ -4,8 +4,7 @@ import { confirmByTyping } from './confirmPrompt.ts'
 import { createDatabaseConnection } from './connection.ts'
 import { runMigrations } from './migrator.ts'
 import { resetDatabase } from './resetDatabase.ts'
-import { seedDatabase } from './seed.ts'
-import { seedAdminOnly } from './seedAdmin.ts'
+import { seedDatabase, seedDefaultSlas } from './seed.ts'
 import { assertSeedAllowed, parseSeedOptions } from './seedOptions.ts'
 
 const RESET_CONFIRMATION_WORD = 'RESET'
@@ -14,8 +13,8 @@ const RESET_CONFIRMATION_WORD = 'RESET'
 async function main(): Promise<void> {
   const options = parseSeedOptions(process.argv.slice(2))
   const config = loadEnvironmentConfig()
-  // Demo data uses a well known password; the admin-only bootstrap takes its password from the environment
-  if (!options.adminOnly) assertSeedAllowed(config.nodeEnv)
+  // Demo data is refused in production; the catalog-only bootstrap only adds default SLAs
+  if (!options.catalogOnly) assertSeedAllowed(config.nodeEnv)
 
   const connection = createDatabaseConnection(requireMongoUri(config), config.mongodbDbName)
   try {
@@ -31,7 +30,7 @@ async function main(): Promise<void> {
     }
 
     const store = new MongoTicketStore(connection.db)
-    if (options.adminOnly) await seedAdminOnly(store, config.adminInitialPassword)
+    if (options.catalogOnly) await seedDefaultSlas(store)
     else await seedDatabase(store)
     console.log('Seed completed.')
   } finally {

@@ -3,26 +3,56 @@ import request from 'supertest'
 import { createApp } from '../app.ts'
 import { loadEnvironmentConfig } from '../config/environment.ts'
 import { seedDatabase } from '../db/seed.ts'
+import { ACTIVE_DIRECTORY_STATUS } from '../identity/identityProvider.ts'
+import type { DirectoryAccount } from '../identity/identityProvider.ts'
+import { InMemoryIdentityProvider } from '../identity/inMemoryIdentityProvider.ts'
 import { requireDepartmentHead, requireRoles } from '../middleware/authMiddleware.ts'
-import { MockEmailService } from '../notifications/emailService.ts'
 import { InMemoryTicketStore } from '../repositories/inMemoryTicketStore.ts'
 
+const TEST_PIN = 'plain-pin-1'
+const BCRYPT_TEST_COST = 4
+const SALES_DEPARTMENT = { code: 'KD', name: 'Kinh doanh' }
+const config = loadEnvironmentConfig({ NODE_ENV: 'development', PORT: '3001' })
+
+function buildAccount(overrides: Partial<DirectoryAccount> = {}): DirectoryAccount {
+  return {
+    id: 'account-1',
+    code: 'E001',
+    sale: 'nv001',
+    name: 'Nguyễn Văn Một',
+    email: 'Van.Mot@Example.com',
+    pin: TEST_PIN,
+    isActive: true,
+    isLocked: false,
+    status: ACTIVE_DIRECTORY_STATUS,
+    groupCodes: [],
+    departments: [SALES_DEPARTMENT],
+    ...overrides,
+  }
+}
+
+async function setupApp(accounts: DirectoryAccount[] = [buildAccount()]) {
+  const store = new InMemoryTicketStore()
+  const identityProvider = new InMemoryIdentityProvider(accounts, [SALES_DEPARTMENT])
+  const app = createApp(config, { store, identityProvider })
+  return { app, store, identityProvider }
+}
+
+function login(app: ReturnType<typeof createApp>, username: string, password: string) {
+  return request(app).post('/api/auth/login').send({ username, password })
+}
+
 describe('Authentication & Session Management', () => {
-  async function setupApp() {
-    const config = loadEnvironmentConfig({ NODE_ENV: 'development', PORT: '3001' })
+  async function setupDemoApp() {
     const store = new InMemoryTicketStore()
-    const emailService = new MockEmailService()
     await seedDatabase(store, new Date('2026-11-05T12:00:00Z'))
-    const app = createApp(config, { store, emailService })
-    return { app, store, emailService }
+    return { app: createApp(config, { store }), store }
   }
 
   it('should_return_session_token_and_user_profile_when_credentials_are_valid', async () => {
-    const { app } = await setupApp()
+    const { app } = await setupDemoApp()
 
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'minhanh', password: 'ticket123' })
+    const res = await login(app, 'minhanh', 'ticket123')
 
     expect(res.status).toBe(200)
     expect(res.body.token).toBeDefined()
@@ -31,506 +61,204 @@ describe('Authentication & Session Management', () => {
     expect(res.body.user.department).toBe('Kinh doanh')
     expect(res.body.user.role).toBe('staff')
     expect(res.body.user.isDepartmentHead).toBe(false)
-    expect(res.body.user.passwordHash).toBeUndefined()
-    expect(res.body.user.password).toBeUndefined()
   })
 
   it('should_return_generic_unauthorized_error_when_username_or_password_is_incorrect', async () => {
-    const { app } = await setupApp()
+    const { app } = await setupDemoApp()
 
-    // Non-existent username
-    const res1 = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'non_existent_user', password: 'wrong_password' })
+    const unknownUser = await login(app, 'non_existent_user', 'wrong_password')
+    expect(unknownUser.status).toBe(401)
+    expect(unknownUser.body.message).toBe('Invalid username or password')
 
-    expect(res1.status).toBe(401)
-    expect(res1.body.message).toBe('Invalid username or password')
-
-    // Existing username with wrong password
-    const res2 = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'minhanh', password: 'wrong_password' })
-
-    expect(res2.status).toBe(401)
-    expect(res2.body.message).toBe('Invalid username or password')
-  })
-
-  it('should_reject_login_when_account_is_locked', async () => {
-    const { app, store } = await setupApp()
-
-    // Lock account
-    const member = await store.members.findByUsername('minhanh')
-    if (member) {
-      await store.members.save({ ...member, isActive: false })
-    }
-
-    const res = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'minhanh', password: 'ticket123' })
-
-    expect(res.status).toBe(403)
-    expect(res.body.error).toBe('AccountLocked')
+    const wrongPin = await login(app, 'minhanh', 'wrong_password')
+    expect(wrongPin.status).toBe(401)
+    expect(wrongPin.body.message).toBe('Invalid username or password')
   })
 
   it('should_return_personal_information_via_me_endpoint', async () => {
-    const { app } = await setupApp()
+    const { app } = await setupDemoApp()
+    const loginRes = await login(app, 'vankhoa', 'ticket123')
 
-    // Login as Head of IT (vankhoa)
-    const loginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'vankhoa', password: 'ticket123' })
-
-    const token = loginRes.body.token
-
-    const meRes = await request(app)
-      .get('/api/auth/me')
-      .set('Authorization', `Bearer ${token}`)
+    const meRes = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${loginRes.body.token}`)
 
     expect(meRes.status).toBe(200)
     expect(meRes.body.user.username).toBe('vankhoa')
     expect(meRes.body.user.role).toBe('head')
     expect(meRes.body.user.department).toBe('Công nghệ thông tin')
     expect(meRes.body.user.isDepartmentHead).toBe(true)
-    expect(meRes.body.user.password).toBeUndefined()
-  })
-
-  it('should_block_other_endpoints_when_account_has_temporary_password_until_password_is_changed', async () => {
-    const { app, store } = await setupApp()
-
-    // Set requiresPasswordChange flag on user
-    const member = await store.members.findByUsername('thuha')
-    if (member) {
-      await store.members.save({ ...member, requiresPasswordChange: true })
-    }
-
-    // Add a protected test endpoint to verify blocking
-    const dummyAuthMiddleware = (req: any, res: any, next: any) => next()
-    app.get('/api/test-protected-resource', dummyAuthMiddleware, (_req, res) => {
-      res.status(200).json({ ok: true })
-    })
-
-    const loginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'thuha', password: 'ticket123' })
-
-    const token = loginRes.body.token
-
-    // Attempt to access me endpoint (allowed for status check)
-    const meRes = await request(app)
-      .get('/api/auth/me')
-      .set('Authorization', `Bearer ${token}`)
-    expect(meRes.status).toBe(200)
-
-    // Change password successfully
-    const changeRes = await request(app)
-      .post('/api/auth/change-password')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ currentPassword: 'ticket123', newPassword: 'newSecurePassword456' })
-
-    expect(changeRes.status).toBe(200)
-
-    // Verify login with new password works
-    const newLoginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'thuha', password: 'newSecurePassword456' })
-
-    expect(newLoginRes.status).toBe(200)
-    expect(newLoginRes.body.user.requiresPasswordChange).toBe(false)
-  })
-
-  it('should_allow_protected_endpoints_with_same_token_when_temporary_password_was_just_changed', async () => {
-    const { app, store } = await setupApp()
-    const member = await store.members.findByUsername('thuha')
-    if (member) {
-      await store.members.save({ ...member, requiresPasswordChange: true })
-    }
-
-    const loginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'thuha', password: 'ticket123' })
-    const token = loginRes.body.token
-
-    const blockedRes = await request(app).get('/api/templates').set('Authorization', `Bearer ${token}`)
-    expect(blockedRes.status).toBe(403)
-    expect(blockedRes.body.error).toBe('PasswordChangeRequired')
-
-    await request(app)
-      .post('/api/auth/change-password')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ currentPassword: 'ticket123', newPassword: 'newSecurePassword456' })
-
-    const allowedRes = await request(app).get('/api/templates').set('Authorization', `Bearer ${token}`)
-    expect(allowedRes.status).toBe(200)
   })
 
   it('should_enforce_role_and_department_head_guards_correctly', () => {
     const reqStaff: any = { viewer: { role: 'staff', isDepartmentHead: false } }
     const reqHead: any = { viewer: { role: 'head', isDepartmentHead: true } }
-    const reqAdmin: any = { viewer: { role: 'admin', isDepartmentHead: false } }
-
-    const adminGuard = requireRoles('admin')
+    const headRoleGuard = requireRoles('head')
     const headGuard = requireDepartmentHead()
 
     let nextCalled = false
-    const next = () => { nextCalled = true }
+    const next = () => {
+      nextCalled = true
+    }
     const res: any = {
       statusCode: 200,
-      status(code: number) { this.statusCode = code; return this },
-      json() { return this },
+      status(code: number) {
+        this.statusCode = code
+        return this
+      },
+      json() {
+        return this
+      },
     }
 
-    // Staff calling admin endpoint -> Rejected with 403
     nextCalled = false
-    adminGuard(reqStaff, res, next)
+    headRoleGuard(reqStaff, res, next)
     expect(nextCalled).toBe(false)
     expect(res.statusCode).toBe(403)
 
-    // Admin calling admin endpoint -> Allowed
     nextCalled = false
-    adminGuard(reqAdmin, res, next)
+    headRoleGuard(reqHead, res, next)
     expect(nextCalled).toBe(true)
 
-    // Staff calling head endpoint -> Rejected with 403
     nextCalled = false
+    res.statusCode = 200
     headGuard(reqStaff, res, next)
     expect(nextCalled).toBe(false)
     expect(res.statusCode).toBe(403)
 
-    // Head calling head endpoint -> Allowed
     nextCalled = false
     headGuard(reqHead, res, next)
     expect(nextCalled).toBe(true)
-
-    // Admin calling head endpoint -> Allowed
-    nextCalled = false
-    headGuard(reqAdmin, res, next)
-    expect(nextCalled).toBe(true)
   })
 
-  it('should_register_new_user_and_enforce_email_verification_before_login', async () => {
-    const { app, emailService } = await setupApp()
+  it('should_expose_departments_to_signed_in_users', async () => {
+    const { app } = await setupDemoApp()
+    const loginRes = await login(app, 'minhanh', 'ticket123')
 
-    // 1. Submit valid registration with @gmail.com
-    const regRes = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'nv001',
-        name: 'Nguyễn Văn Một',
-        department: 'Kinh doanh',
-        role: 'staff',
-        email: 'vanmot@gmail.com',
-        password: 'password123',
-      })
+    const res = await request(app).get('/api/auth/departments').set('Authorization', `Bearer ${loginRes.body.token}`)
 
-    expect(regRes.status).toBe(201)
-    expect(regRes.body.username).toBe('nv001')
-    expect(regRes.body.role).toBe('staff')
-    // OTP verification token must NEVER be disclosed in the API response
-    expect(regRes.body.verificationToken).toBeUndefined()
-
-    // 2. Verify that an email was dispatched
-    expect(emailService.sentEmails.length).toBe(1)
-    expect(emailService.sentEmails[0].to).toBe('vanmot@gmail.com')
-    const dispatchedToken = emailService.sentEmails[0].token
-    expect(dispatchedToken).toMatch(/^\d{6}$/)
-
-    // 3. Attempting login before verification must be blocked
-    const unverifiedLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'nv001', password: 'password123' })
-
-    expect(unverifiedLogin.status).toBe(403)
-    expect(unverifiedLogin.body.error).toBe('AccountNotVerified')
-
-    // 4. Verify account with token received from email dispatch
-    const verifyRes = await request(app)
-      .post('/api/auth/verify-email')
-      .send({ identifier: 'vanmot@gmail.com', token: dispatchedToken })
-
-    expect(verifyRes.status).toBe(200)
-    expect(verifyRes.body.status).toBe('ok')
-
-    // 5. Login successfully after verification
-    const verifiedLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'nv001', password: 'password123' })
-
-    expect(verifiedLogin.status).toBe(200)
-    expect(verifiedLogin.body.token).toBeDefined()
-    expect(verifiedLogin.body.user.username).toBe('nv001')
+    expect(res.status).toBe(200)
+    expect(res.body.departments.length).toBeGreaterThan(0)
   })
 
-  it('should_accept_any_well_formed_email_domain_and_store_it_lowercase_when_registering', async () => {
-    const { app, store } = await setupApp()
-
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'custom_domain_user',
-        name: 'Người Dùng Tên Miền Riêng',
-        department: 'Kinh doanh',
-        role: 'staff',
-        email: 'User.Name@CustomDomain.vn',
-        password: 'password123',
-      })
-
-    expect(res.status).toBe(201)
-    expect(res.body.email).toBe('user.name@customdomain.vn')
-    expect((await store.members.findByEmail('USER.NAME@customdomain.vn'))?.username).toBe('custom_domain_user')
-  })
-
-  it('should_reject_registration_when_email_format_is_malformed', async () => {
-    const { app } = await setupApp()
-
-    for (const email of ['not-an-email', 'missing@tld', 'two@@signs.com', 'spaces in@mail.com']) {
-      const res = await request(app)
-        .post('/api/auth/register')
-        .send({
-          username: `user_${Math.random().toString(36).substring(7)}`,
-          name: 'Họ Và Tên',
-          department: 'Kinh doanh',
-          role: 'staff',
-          email,
-          password: 'password123',
-        })
-
-      expect(res.status).toBe(400)
-      expect(res.body.error).toBe('ValidationError')
-      expect(res.body.message).toContain('định dạng')
-    }
-  })
-
-  it('should_strictly_enforce_one_manager_per_department_constraint', async () => {
-    const { app } = await setupApp()
-
-    // Department 'Kinh doanh' already has manager 'quocbao' (Trần Quốc Bảo) from seed
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'candidate_head',
-        name: 'Ứng Viên Quản Lý',
-        department: 'Kinh doanh',
-        role: 'head',
-        email: 'candidate_head@gmail.com',
-        password: 'password123',
-      })
-
-    expect(res.status).toBe(400)
-    expect(res.body.error).toBe('ValidationError')
-    expect(res.body.message).toContain('đã có quản lý')
-
-    // But can register as staff in the same department
-    const staffRes = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'candidate_head',
-        name: 'Ứng Viên Quản Lý',
-        department: 'Kinh doanh',
-        role: 'staff',
-        email: 'candidate_head@gmail.com',
-        password: 'password123',
-      })
-
-    expect(staffRes.status).toBe(201)
-  })
-
-  it('should_reject_verification_when_token_is_invalid_for_unknown_account', async () => {
-    const { app } = await setupApp()
-
-    const invalidRes = await request(app)
-      .post('/api/auth/verify-email')
-      .send({ identifier: 'ghost@gmail.com', token: 'non_existent_token_123' })
-
-    expect(invalidRes.status).toBe(400)
-    expect(invalidRes.body.error).toBe('VerificationError')
-  })
-
-  it('should_expose_public_departments_and_occupied_head_status', async () => {
-    const { app } = await setupApp()
+  it('should_reject_unauthenticated_request_when_listing_departments', async () => {
+    const { app } = await setupDemoApp()
 
     const res = await request(app).get('/api/auth/departments')
 
+    expect(res.status).toBe(401)
+  })
+})
+
+describe('Directory login', () => {
+  it('should_login_when_pin_is_plain', async () => {
+    const { app } = await setupApp()
+
+    const res = await login(app, 'nv001', TEST_PIN)
+
     expect(res.status).toBe(200)
-    expect(Array.isArray(res.body.departments)).toBe(true)
-    expect(res.body.departments.length).toBeGreaterThan(0)
-    expect(res.body.occupiedDepartmentHeads).toBeDefined()
-    expect(res.body.occupiedDepartmentHeads['Kinh doanh']).toBe('Trần Quốc Bảo')
+    expect(res.body.user.username).toBe('nv001')
+    expect(res.body.user.department).toBe('Kinh doanh')
+    expect(res.body.user.email).toBe('van.mot@example.com')
   })
 
-  it('should_overwrite_unverified_account_when_user_re_registers_after_abandoning', async () => {
-    const { app, emailService } = await setupApp()
+  it('should_login_when_pin_is_bcrypt', async () => {
+    const hashedPin = await Bun.password.hash(TEST_PIN, { algorithm: 'bcrypt', cost: BCRYPT_TEST_COST })
+    const { app } = await setupApp([buildAccount({ pin: hashedPin })])
 
-    // 1. Initial registration that gets abandoned before verification
-    const initialRes = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'abandoned_user',
-        name: 'Tên Ban Đầu',
-        department: 'Nhân sự',
-        role: 'staff',
-        email: 'abandoned@gmail.com',
-        password: 'initialPassword123',
-      })
+    const ok = await login(app, 'nv001', TEST_PIN)
+    const wrong = await login(app, 'nv001', 'other-pin')
 
-    expect(initialRes.status).toBe(201)
-    expect(initialRes.body.verificationToken).toBeUndefined()
-    expect(emailService.sentEmails.length).toBe(1)
-    const initialOtp = emailService.sentEmails[0].token
-    expect(initialOtp).toMatch(/^\d{6}$/)
-
-    // 2. Unverified login attempt must be rejected
-    const failedLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'abandoned_user', password: 'initialPassword123' })
-
-    expect(failedLogin.status).toBe(403)
-    expect(failedLogin.body.error).toBe('AccountNotVerified')
-
-    // 3. User closes browser and registers again with same username and email, updating credentials
-    const reRegisterRes = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'abandoned_user',
-        name: 'Tên Đã Cập Nhật',
-        department: 'Nhân sự',
-        role: 'staff',
-        email: 'abandoned@gmail.com',
-        password: 'newSecretPassword456',
-      })
-
-    // Must succeed with overwrite rather than returning duplicate user error
-    expect(reRegisterRes.status).toBe(201)
-    expect(reRegisterRes.body.verificationToken).toBeUndefined()
-    expect(emailService.sentEmails.length).toBe(2)
-    const newOtp = emailService.sentEmails[1].token
-    expect(newOtp).toMatch(/^\d{6}$/)
-
-    // 4. Verification with the old abandoned OTP must fail if different
-    if (initialOtp !== newOtp) {
-      const oldVerifyRes = await request(app)
-        .post('/api/auth/verify-email')
-        .send({ identifier: 'abandoned@gmail.com', token: initialOtp })
-
-      expect(oldVerifyRes.status).toBe(400)
-    }
-
-    // 5. Verification with the new OTP succeeds
-    const verifyRes = await request(app)
-      .post('/api/auth/verify-email')
-      .send({ identifier: 'abandoned@gmail.com', token: newOtp })
-
-    expect(verifyRes.status).toBe(200)
-
-    // 6. Login succeeds with updated credentials
-    const successfulLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'abandoned_user', password: 'newSecretPassword456' })
-
-    expect(successfulLogin.status).toBe(200)
-    expect(successfulLogin.body.user.name).toBe('Tên Đã Cập Nhật')
+    expect(ok.status).toBe(200)
+    expect(wrong.status).toBe(401)
   })
 
-  it('should_overwrite_unverified_account_when_abandoned_with_different_username_or_email', async () => {
-    const { app, emailService } = await setupApp()
+  it('should_pick_active_row_when_sale_is_duplicated', async () => {
+    const { app } = await setupApp([
+      buildAccount({ id: 'old-row', isActive: false, name: 'Bản ghi cũ' }),
+      buildAccount({ id: 'new-row', name: 'Bản ghi mới' }),
+    ])
 
-    // 1. First attempt with username "first_try" and email "shared@gmail.com"
-    const res1 = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'first_try',
-        name: 'Thử Lần Một',
-        department: 'Kế toán',
-        role: 'staff',
-        email: 'shared@gmail.com',
-        password: 'passOne123',
-      })
-    expect(res1.status).toBe(201)
+    const res = await login(app, 'nv001', TEST_PIN)
 
-    // 2. Second attempt abandoning the first, changing username to "second_try" with same email
-    const res2 = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'second_try',
-        name: 'Thử Lần Hai',
-        department: 'Kế toán',
-        role: 'staff',
-        email: 'shared@gmail.com',
-        password: 'passTwo123',
-      })
-    expect(res2.status).toBe(201)
-    expect(res2.body.verificationToken).toBeUndefined()
-    const secondUserOtp = emailService.sentEmails[emailService.sentEmails.length - 1].token
-    expect(secondUserOtp).toMatch(/^\d{6}$/)
-
-    // 3. Verify second registration
-    const verifyRes = await request(app)
-      .post('/api/auth/verify-email')
-      .send({ identifier: 'shared@gmail.com', token: secondUserOtp })
-    expect(verifyRes.status).toBe(200)
-
-    // 4. Second user can login
-    const loginRes = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'second_try', password: 'passTwo123' })
-    expect(loginRes.status).toBe(200)
-
-    // 5. First username no longer exists or cannot login
-    const oldLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'first_try', password: 'passOne123' })
-    expect(oldLogin.status).toBe(401)
+    expect(res.status).toBe(200)
+    expect(res.body.user.id).toBe('new-row')
+    expect(res.body.user.name).toBe('Bản ghi mới')
   })
 
-  it('should_not_block_department_manager_slot_when_previous_head_registration_was_unverified', async () => {
-    const { app, store, emailService } = await setupApp()
+  it('should_reject_when_pin_matches_two_rows', async () => {
+    const { app } = await setupApp([buildAccount({ id: 'row-a' }), buildAccount({ id: 'row-b' })])
 
-    // Add a new department without a manager
-    await store.departments.create('Chăm sóc khách hàng', 'CSKH')
+    const res = await login(app, 'nv001', TEST_PIN)
 
-    const deptRes1 = await request(app).get('/api/auth/departments')
-    expect(deptRes1.body.occupiedDepartmentHeads['Chăm sóc khách hàng']).toBeUndefined()
+    expect(res.status).toBe(401)
+    expect(res.body.message).toBe('Invalid username or password')
+  })
 
-    // Unverified candidate registers as manager
-    const unverifiedHead = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'unverified_head',
-        name: 'Quản Lý Chưa Xác Thực',
-        department: 'Chăm sóc khách hàng',
-        role: 'head',
-        email: 'unverified_head@gmail.com',
-        password: 'headPass123',
-      })
-    expect(unverifiedHead.status).toBe(201)
+  it('should_reject_when_account_has_no_active_department', async () => {
+    const { app } = await setupApp([buildAccount({ departments: [] })])
 
-    // Unverified candidate must not lock the department in public directory
-    const deptRes2 = await request(app).get('/api/auth/departments')
-    expect(deptRes2.body.occupiedDepartmentHeads['Chăm sóc khách hàng']).toBeUndefined()
+    const res = await login(app, 'nv001', TEST_PIN)
 
-    // Another candidate can register as manager in the same department
-    const realHead = await request(app)
-      .post('/api/auth/register')
-      .send({
-        username: 'official_head',
-        name: 'Quản Lý Chính Thức',
-        department: 'Chăm sóc khách hàng',
-        role: 'head',
-        email: 'official_head@gmail.com',
-        password: 'headPass456',
-      })
-    expect(realHead.status).toBe(201)
-    expect(realHead.body.verificationToken).toBeUndefined()
-    const headOtp = emailService.sentEmails[emailService.sentEmails.length - 1].token
-    expect(headOtp).toMatch(/^\d{6}$/)
+    expect(res.status).toBe(403)
+    expect(res.body.error).toBe('AccountNoDepartment')
+  })
 
-    // Official candidate verifies email
-    const verifyRes = await request(app)
-      .post('/api/auth/verify-email')
-      .send({ identifier: 'official_head@gmail.com', token: headOtp })
-    expect(verifyRes.status).toBe(200)
+  it('should_map_staff_when_account_is_in_no_head_group', async () => {
+    const { app } = await setupApp([buildAccount({ groupCodes: ['OTHER_GROUP'] })])
 
-    // Department now reflects the verified manager
-    const deptRes3 = await request(app).get('/api/auth/departments')
-    expect(deptRes3.body.occupiedDepartmentHeads['Chăm sóc khách hàng']).toBe('Quản Lý Chính Thức')
+    const res = await login(app, 'nv001', TEST_PIN)
+
+    expect(res.status).toBe(200)
+    expect(res.body.user.role).toBe('staff')
+    expect(res.body.user.isDepartmentHead).toBe(false)
+  })
+
+  it('should_map_head_when_in_ticket_head_group', async () => {
+    const { app } = await setupApp([buildAccount({ groupCodes: ['OTHER_GROUP', config.headGroupCode] })])
+
+    const res = await login(app, 'nv001', TEST_PIN)
+
+    expect(res.status).toBe(200)
+    expect(res.body.user.role).toBe('head')
+    expect(res.body.user.isDepartmentHead).toBe(true)
+  })
+
+  it('should_reject_when_account_is_locked', async () => {
+    const { app, identityProvider } = await setupApp()
+    identityProvider.replaceAccount('account-1', { isLocked: true })
+
+    const res = await login(app, 'nv001', TEST_PIN)
+
+    expect(res.status).toBe(403)
+    expect(res.body.error).toBe('AccountLocked')
+  })
+
+  it('should_not_expose_pin_in_response', async () => {
+    const { app } = await setupApp()
+
+    const res = await login(app, 'nv001', TEST_PIN)
+
+    expect(JSON.stringify(res.body)).not.toContain(TEST_PIN)
+    expect(res.body.user.pin).toBeUndefined()
+    expect(res.body.user.password).toBeUndefined()
+  })
+
+  it('should_keep_avatar_when_member_logs_in_again', async () => {
+    const { app, store } = await setupApp()
+    await login(app, 'nv001', TEST_PIN)
+    const member = await store.members.findById('account-1')
+    await store.members.save({ ...member!, avatarAttachmentId: 'avatar-1' })
+
+    const res = await login(app, 'nv001', TEST_PIN)
+
+    expect(res.status).toBe(200)
+    expect(res.body.user.avatarAttachmentId).toBe('avatar-1')
+  })
+
+  it('should_reject_when_credentials_are_missing', async () => {
+    const { app } = await setupApp()
+
+    const res = await request(app).post('/api/auth/login').send({})
+
+    expect(res.status).toBe(401)
   })
 })

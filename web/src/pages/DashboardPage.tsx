@@ -1,58 +1,37 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isActiveTicket, isTicketOverdue } from '../domain/ticket.ts'
 import { buildDashboardKpis } from '../lib/dashboardSummary.ts'
 import { buildInbox } from '../lib/ticketInbox.ts'
-import { buildDepartmentReport, filterByDepartmentView } from '../lib/ticketReport.ts'
-import { workloadByDepartment } from '../lib/ticketStats.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
 import { Button } from '../components/ui/Button.tsx'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { PageHeader } from '../components/ui/PageHeader.tsx'
 import { Panel } from '../components/ui/Panel.tsx'
-import { Select } from '../components/ui/Select.tsx'
-import { DepartmentReportTable } from '../components/tickets/DepartmentReportTable.tsx'
 import { KpiCard } from '../components/tickets/KpiCard.tsx'
 import { StatusBreakdown } from '../components/tickets/StatusBreakdown.tsx'
 import { TicketListPanel } from '../components/tickets/TicketListPanel.tsx'
 import { TicketRow } from '../components/tickets/TicketRow.tsx'
-import { WorkloadMosaic } from '../components/tickets/WorkloadMosaic.tsx'
 import { TransferApprovalPanel } from '../components/profile/TransferApprovalPanel.tsx'
-import { useDepartmentDirectory } from '../state/useDepartmentDirectory.ts'
 import { useTickets } from '../state/useTickets.ts'
-import type { Department } from '../domain/ticket.ts'
-
-const ALL_DEPARTMENTS_VALUE = 'all'
 
 const ROLE_DESCRIPTIONS = {
   member: 'Hàng đợi các việc chờ bạn xử lý, yêu cầu bạn đã gửi và các nhiệm vụ đang phụ trách.',
   head: 'Điều phối phân công công việc, theo dõi tiến độ phòng ban và kiểm soát hạn chót SLA.',
-  admin: 'Báo cáo tổng quan khối lượng công việc, tỷ lệ hoàn thành đúng hạn và phân bổ giữa các phòng ban.',
 } as const
 
 export function DashboardPage() {
   const { tickets: visibleTickets, viewer } = useTickets()
   const [now] = useState(() => new Date())
-  const { departments } = useDepartmentDirectory()
-  const departmentViewOptions = useMemo(
-    () => [
-      { value: ALL_DEPARTMENTS_VALUE, label: 'Toàn công ty' },
-      ...departments.map((department) => ({ value: department as string, label: department })),
-    ],
-    [departments],
-  )
-  const [departmentView, setDepartmentView] = useState<Department | typeof ALL_DEPARTMENTS_VALUE>(ALL_DEPARTMENTS_VALUE)
   const role = getViewerRole(viewer)
-  // Administrators inspect company-wide metrics through optional department views
-  const tickets = role === 'admin' ? filterByDepartmentView(visibleTickets, departmentView) : visibleTickets
+  const tickets = visibleTickets
   const inbox = buildInbox(tickets, viewer)
   const activeTickets = tickets.filter(isActiveTicket)
   const departmentQueue = tickets.filter((ticket) => isActiveTicket(ticket) && ticket.toDepartment === viewer.department)
   const departmentTickets = tickets.filter((ticket) => ticket.toDepartment === viewer.department)
-  // Heads inspect department scope; administrators oversee enterprise-wide activities
+  // Heads watch the whole department; members watch what involves them
   const overdueScope = role === 'head' ? departmentTickets : tickets
   const overdueTickets = overdueScope.filter((ticket) => isTicketOverdue(ticket, now))
-  const workload = workloadByDepartment(tickets, departments)
   const kpis = buildDashboardKpis(role, tickets, viewer, now)
 
   const inboxPanel = (
@@ -101,19 +80,6 @@ export function DashboardPage() {
     />
   )
 
-  const workloadPanel = (
-    <Panel title="Khối lượng công việc liên phòng ban">
-      {workload.length === 0 ? (
-        <EmptyState
-          title="Chưa có yêu cầu nào đang mở"
-          description="Tất cả các phòng ban hiện đã xử lý hoàn tất mọi yêu cầu."
-        />
-      ) : (
-        <WorkloadMosaic workload={workload} now={now} />
-      )}
-    </Panel>
-  )
-
   const overduePanel = (
     <TicketListPanel
       title="Yêu cầu quá hạn SLA"
@@ -131,11 +97,9 @@ export function DashboardPage() {
         title="Tổng quan"
         description={ROLE_DESCRIPTIONS[role]}
         action={
-          role !== 'admin' ? (
-            <Link to="/tickets/new">
-              <Button>Tạo yêu cầu</Button>
-            </Link>
-          ) : undefined
+          <Link to="/tickets/new">
+            <Button>Tạo yêu cầu</Button>
+          </Link>
         }
       />
 
@@ -145,26 +109,6 @@ export function DashboardPage() {
         ))}
       </dl>
 
-      {role === 'admin' && (
-        <div className="mb-6 flex flex-col gap-2">
-          <label htmlFor="department-view" className="text-xs font-bold text-ink uppercase tracking-wider">
-            Góc nhìn phòng ban (chỉ xem)
-          </label>
-          <div className="max-w-xs">
-            <Select
-              id="department-view"
-              value={departmentView}
-              options={departmentViewOptions}
-              onChange={(value) => setDepartmentView(value as Department | typeof ALL_DEPARTMENTS_VALUE)}
-            />
-          </div>
-        </div>
-      )}
-      {role === 'admin' && (
-        <div className="mb-6">
-          <StatusBreakdown title="Phân bổ theo trạng thái" tickets={tickets} />
-        </div>
-      )}
       {role === 'head' && (
         <div className="mb-6">
           <StatusBreakdown title={`Phân bổ yêu cầu của ${viewer.department}`} tickets={departmentTickets} />
@@ -186,13 +130,6 @@ export function DashboardPage() {
               {queuePanel}
               {overduePanel}
             </div>
-          </>
-        )}
-        {role === 'admin' && (
-          <>
-            {workloadPanel}
-            {overduePanel}
-            <DepartmentReportTable rows={buildDepartmentReport(tickets, now)} />
           </>
         )}
       </div>

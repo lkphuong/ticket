@@ -23,29 +23,17 @@ export interface DepartmentDocument {
   createdAt: Date
 }
 
-// Hashed email verification code with expiry, wrong attempt counter and last send time
-export interface MemberOtpDocument {
-  hash: string
-  expiresAt: Date
-  attempts: number
-  sentAt: Date
-}
-
-// User account document maintaining credentials, role boundaries, and profile state
+// User account document mirroring the corporate directory entry plus local profile state
 export interface MemberDocument {
   _id: string
   username: string
   name: string
   department: string
-  role: 'staff' | 'head' | 'admin'
+  role: 'staff' | 'head'
   isDepartmentHead: boolean
   isActive: boolean
-  passwordHash: string
-  requiresPasswordChange: boolean
   email?: string | null
   avatarAttachmentId?: string | null
-  isVerified?: boolean
-  otp?: MemberOtpDocument | null
   createdAt: Date
   updatedAt: Date
 }
@@ -197,17 +185,15 @@ export const COLLECTION_VALIDATORS: Record<string, Record<string, unknown>> = {
   [COLLECTION_NAMES.MEMBERS]: {
     $jsonSchema: {
       bsonType: 'object',
-      required: ['username', 'name', 'department', 'role', 'passwordHash'],
+      required: ['username', 'name', 'department', 'role'],
       properties: {
         _id: { bsonType: ['string', 'objectId'] },
         username: { bsonType: 'string', minLength: 1 },
         name: { bsonType: 'string', minLength: 1 },
         department: { bsonType: 'string', minLength: 1 },
-        role: { enum: ['staff', 'head', 'admin'] },
+        role: { enum: ['staff', 'head'] },
         isDepartmentHead: { bsonType: 'bool' },
         isActive: { bsonType: 'bool' },
-        passwordHash: { bsonType: 'string' },
-        requiresPasswordChange: { bsonType: 'bool' },
         email: { bsonType: ['string', 'null'] },
         avatarAttachmentId: { bsonType: ['string', 'null'] },
       },
@@ -243,9 +229,8 @@ export interface SessionDocument {
   username: string
   name: string
   department: string
-  role: 'staff' | 'head' | 'admin'
+  role: 'staff' | 'head'
   isDepartmentHead: boolean
-  requiresPasswordChange: boolean
   expiresAt: Date
 }
 

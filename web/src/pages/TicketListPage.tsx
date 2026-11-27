@@ -28,7 +28,6 @@ const LOAD_ERROR_FALLBACK = 'Không thể tải danh sách yêu cầu. Vui lòng
 const LIST_DESCRIPTIONS = {
   member: 'Hàng đợi các yêu cầu bạn đã gửi hoặc được phân công xử lý, sắp xếp theo thời gian cập nhật.',
   head: 'Toàn bộ yêu cầu gửi đi và tiếp nhận của phòng ban, bao gồm trạng thái phân công và hạn chót SLA.',
-  admin: 'Hệ thống điều phối liên phòng ban toàn diện, giám sát tiến độ thực hiện và quản trị hệ thống.',
 } as const
 
 export function TicketListPage() {
@@ -121,11 +120,9 @@ export function TicketListPage() {
         title="Yêu cầu hỗ trợ"
         description={LIST_DESCRIPTIONS[role]}
         action={
-          role !== 'admin' ? (
-            <Link to="/tickets/new">
-              <Button>Tạo yêu cầu</Button>
-            </Link>
-          ) : undefined
+          <Link to="/tickets/new">
+            <Button>Tạo yêu cầu</Button>
+          </Link>
         }
       />
       <div className="mb-4">

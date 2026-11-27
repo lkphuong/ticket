@@ -99,10 +99,6 @@ export function NewTicketPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (viewer.role === 'admin' || viewer.isAdmin || viewer.isExecutive) {
-      notify('Quản trị viên chỉ có quyền giám sát, không được tạo yêu cầu', 'error')
-      return
-    }
     const found = validateNewTicket(input, viewer, new Date())
     setErrors(found)
     if (Object.keys(found).length > 0) {

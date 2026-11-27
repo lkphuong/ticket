@@ -14,12 +14,6 @@ describe('Ticket Detail & Timeline API', () => {
     await seedDatabase(store, now)
     const app = createApp(config, { store })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Head of Kinh doanh (quocbao)
     const headKinhDoanhLogin = await request(app)
       .post('/api/auth/login')
@@ -48,7 +42,6 @@ describe('Ticket Detail & Timeline API', () => {
       app,
       store,
       now,
-      adminToken,
       headKinhDoanhToken,
       headItToken,
       staffKinhDoanhToken,
@@ -57,7 +50,7 @@ describe('Ticket Detail & Timeline API', () => {
   }
 
   it('should_return_404_when_ticket_is_outside_viewer_visibility_boundary', async () => {
-    const { app, store, staffKinhDoanhToken, headKinhDoanhToken, adminToken } = await setup()
+    const { app, store, staffKinhDoanhToken, headKinhDoanhToken, headItToken } = await setup()
 
     // Create an isolated ticket between Ke toan and CNTT with no Kinh doanh involvement
     const privateTicket: Ticket = {
@@ -95,22 +88,22 @@ describe('Ticket Detail & Timeline API', () => {
     expect(headRes.status).toBe(404)
     expect(headRes.body.error).toBe('NotFound')
 
-    // System Administrator receives 200 due to supervisor role
-    const adminRes = await request(app)
+    // Head of the receiving department can open the ticket
+    const receivingHeadRes = await request(app)
       .get(`/api/tickets/${privateTicket.id}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-    expect(adminRes.status).toBe(200)
-    expect(adminRes.body.ticket.id).toBe(privateTicket.id)
+      .set('Authorization', `Bearer ${headItToken}`)
+    expect(receivingHeadRes.status).toBe(200)
+    expect(receivingHeadRes.body.ticket.id).toBe(privateTicket.id)
 
-    // Missing ID returns 404 for all roles including Admin
+    // Missing ID returns 404
     const missingRes = await request(app)
       .get('/api/tickets/TCK-NONEXISTENT')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
     expect(missingRes.status).toBe(404)
   })
 
   it('should_merge_and_return_chronologically_sorted_timeline_and_activity_log', async () => {
-    const { app, store, adminToken } = await setup()
+    const { app, store, headItToken } = await setup()
 
     const richTicket: Ticket = {
       id: 'TCK-TIMELINE-01',
@@ -150,7 +143,7 @@ describe('Ticket Detail & Timeline API', () => {
 
     const res = await request(app)
       .get(`/api/tickets/${richTicket.id}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(res.status).toBe(200)
 
@@ -226,7 +219,7 @@ describe('Ticket Detail & Timeline API', () => {
   })
 
   it('should_report_accurate_permissions_for_each_viewer_role_and_state', async () => {
-    const { app, store, headItToken, staffKinhDoanhToken, adminToken } = await setup()
+    const { app, store, headItToken, staffKinhDoanhToken } = await setup()
 
     // 1. Test Receiving Department Head permissions on unassigned incoming ticket
     const incomingTicket: Ticket = {
@@ -253,16 +246,6 @@ describe('Ticket Detail & Timeline API', () => {
     expect(headItRes.body.permissions.canAssign).toBe(true)
     expect(headItRes.body.permissions.canCancel).toBe(true)
     expect(headItRes.body.permissions.canEditPriority).toBe(true)
-
-    // Admin has purely supervisor read-only capabilities on tickets
-    const adminRes = await request(app)
-      .get(`/api/tickets/${incomingTicket.id}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-
-    expect(adminRes.status).toBe(200)
-    expect(adminRes.body.permissions.canAssign).toBe(false)
-    expect(adminRes.body.permissions.canUpdateProgress).toBe(false)
-    expect(adminRes.body.permissions.canCancel).toBe(false)
 
     // 2. Test Requester permissions on resolved ticket
     const resolvedTicket: Ticket = {

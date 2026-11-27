@@ -71,12 +71,9 @@ describe('InMemoryTicketStore', () => {
 
     const allTickets = await store.tickets.findAll()
     const allMembers = await store.members.findAll()
-    const admin = await store.members.findByUsername('admin')
 
     expect(allTickets.length).toBeGreaterThan(10)
     expect(allMembers.length).toBeGreaterThan(15)
-    expect(admin).not.toBeNull()
-    expect(admin?.role).toBe('admin')
   })
 })
 
@@ -100,14 +97,9 @@ describe('MongoTicketStore with real MongoDB engine', () => {
       // 3. Seed database with relative dates
       await seedDatabase(store, new Date('2026-11-05T12:00:00Z'))
 
-      // 4. Verify members: each department has head + staff, and admin exists
+      // 4. Verify members: each department has head + staff
       const members = await store.members.findAll()
       expect(members.length).toBeGreaterThan(15)
-
-      const admin = await store.members.findByUsername('admin')
-      expect(admin).not.toBeNull()
-      expect(admin?.role).toBe('admin')
-      expect(admin?.name).toBe('Quản trị viên Hệ thống')
 
       const itHead = await store.members.findByUsername('vankhoa')
       expect(itHead).not.toBeNull()

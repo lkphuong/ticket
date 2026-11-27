@@ -37,9 +37,4 @@ describe('buildDashboardKpis', () => {
     const kpis = buildDashboardKpis('member', tickets, member, NOW)
     expect(kpis.find((kpi) => kpi.key === 'assigned')?.tone).toBe('danger')
   })
-
-  it('should_show_placeholder_csat_when_no_ticket_is_rated', () => {
-    const kpis = buildDashboardKpis('admin', [makeTicket({})], member, NOW)
-    expect(kpis.find((kpi) => kpi.key === 'csat')?.value).toBe('–')
-  })
 })

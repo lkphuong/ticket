@@ -1,7 +1,7 @@
 import { isActiveTicket } from '../domain/ticket.ts'
 import type { Ticket, Viewer } from '../domain/ticket.ts'
 import { buildInbox } from './ticketInbox.ts'
-import { calculateAverageRating, calculateSlaComplianceRate, countByStatus, countOverdue } from './ticketStats.ts'
+import { calculateSlaComplianceRate, countByStatus, countOverdue } from './ticketStats.ts'
 import type { ViewerRole } from './viewerRole.ts'
 
 export type KpiTone = 'neutral' | 'accent' | 'danger' | 'success'
@@ -13,8 +13,6 @@ export interface DashboardKpi {
   hint: string
   tone: KpiTone
 }
-
-const NO_DATA_VALUE = '–'
 
 function countWaitingOnViewer(tickets: Ticket[], viewer: Viewer): number {
   return buildInbox(tickets, viewer).reduce((sum, group) => sum + group.tickets.length, 0)
@@ -48,21 +46,8 @@ function headKpis(tickets: Ticket[], viewer: Viewer, now: Date): DashboardKpi[] 
   ]
 }
 
-function adminKpis(tickets: Ticket[], now: Date): DashboardKpi[] {
-  const overdue = countOverdue(tickets, now)
-  const rating = calculateAverageRating(tickets)
-
-  return [
-    { key: 'active', label: 'Đang mở', value: String(tickets.filter(isActiveTicket).length), hint: 'Trên toàn công ty', tone: 'neutral' },
-    { key: 'overdue', label: 'Quá hạn', value: String(overdue), hint: overdue > 0 ? 'Vượt hạn cam kết' : 'Mọi việc còn trong hạn', tone: overdue > 0 ? 'danger' : 'neutral' },
-    { key: 'sla', label: 'Đúng hạn SLA', value: `${calculateSlaComplianceRate(tickets, now)}%`, hint: 'Toàn công ty', tone: 'success' },
-    { key: 'csat', label: 'Hài lòng (CSAT)', value: rating === null ? NO_DATA_VALUE : `${rating}/5`, hint: rating === null ? 'Chưa có đánh giá' : 'Điểm trung bình từ người gửi', tone: 'neutral' },
-  ]
-}
-
 // Picks the few numbers each role acts on, instead of one wide grid for everybody
 export function buildDashboardKpis(role: ViewerRole, tickets: Ticket[], viewer: Viewer, now: Date): DashboardKpi[] {
-  if (role === 'admin' || (role as string) === 'executive') return adminKpis(tickets, now)
   if (role === 'head') return headKpis(tickets, viewer, now)
   return memberKpis(tickets, viewer, now)
 }

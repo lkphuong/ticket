@@ -3,9 +3,10 @@ import { loadEnvironmentConfig, requireMongoUri } from './environment.ts'
 
 const PRODUCTION_VARIABLES = {
   NODE_ENV: 'production',
-  RESEND_API_KEY: 're_test_key',
-  RESEND_FROM_EMAIL: 'VTDesk <no-reply@example.com>',
-  OTP_HMAC_SECRET: '0123456789abcdef0123456789abcdef',
+  MSSQL_HOST: 'directory.example.com',
+  MSSQL_DATABASE: 'corporate',
+  MSSQL_USER: 'ticket_reader',
+  MSSQL_PASSWORD: 'secret-value',
 }
 
 describe('loadEnvironmentConfig', () => {
@@ -28,23 +29,36 @@ describe('loadEnvironmentConfig', () => {
     expect(config.port).toBe(4000)
   })
 
-  it('should_throw_listing_missing_variables_when_production_lacks_email_and_otp_settings', () => {
+  it('should_throw_listing_missing_variables_when_production_lacks_directory_settings', () => {
     expect(() => loadEnvironmentConfig({ NODE_ENV: 'production' })).toThrow(
-      'RESEND_API_KEY, RESEND_FROM_EMAIL, OTP_HMAC_SECRET',
+      'MSSQL_HOST, MSSQL_DATABASE, MSSQL_USER, MSSQL_PASSWORD',
     )
   })
 
-  it('should_expose_email_and_otp_settings_when_variables_are_set', () => {
-    const config = loadEnvironmentConfig({ ...PRODUCTION_VARIABLES, RESEND_API_KEY: ' re_key ' })
-    expect(config.resendApiKey).toBe('re_key')
-    expect(config.resendFromEmail).toBe('VTDesk <no-reply@example.com>')
-    expect(config.otpHmacSecret).toBe('0123456789abcdef0123456789abcdef')
+  it('should_parse_directory_settings_when_variables_are_set', () => {
+    const config = loadEnvironmentConfig({ ...PRODUCTION_VARIABLES, MSSQL_HOST: ' db.example.com ', MSSQL_ENCRYPT: 'true' })
+    expect(config.mssql).toEqual({
+      host: 'db.example.com',
+      port: 1433,
+      database: 'corporate',
+      user: 'ticket_reader',
+      password: 'secret-value',
+      encrypt: true,
+    })
   })
 
-  it('should_leave_email_and_otp_settings_undefined_when_development_omits_them', () => {
+  it('should_leave_directory_settings_undefined_when_development_omits_them', () => {
+    expect(loadEnvironmentConfig({}).mssql).toBeUndefined()
+  })
+
+  it('should_default_head_group_code_when_variable_is_missing', () => {
     const config = loadEnvironmentConfig({})
-    expect(config.resendApiKey).toBeUndefined()
-    expect(config.otpHmacSecret).toBeUndefined()
+    expect(config.headGroupCode).toBe('TTNV_TBP')
+  })
+
+  it('should_override_head_group_code_when_variables_are_set', () => {
+    const config = loadEnvironmentConfig({ TICKET_HEAD_GROUP_CODE: 'H1' })
+    expect(config.headGroupCode).toBe('H1')
   })
 
   it('should_throw_error_when_node_env_is_unrecognized', () => {

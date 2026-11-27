@@ -61,26 +61,12 @@ export function createAuthMiddleware(sessionService: ISessionService, memberRepo
     }
     req.sessionToken = token
 
-    // The member record is the source of truth: the session snapshot goes stale once the password is changed
-    if (member.requiresPasswordChange) {
-      const allowedPaths = ['/api/auth/change-password', '/api/auth/me', '/api/auth/logout', '/change-password', '/me', '/logout']
-      const path = req.path.toLowerCase()
-      const isAllowed = allowedPaths.some((p) => path.endsWith(p))
-      if (!isAllowed) {
-        res.status(403).json({
-          error: 'PasswordChangeRequired',
-          message: 'Temporary password must be changed before accessing other resources.',
-        })
-        return
-      }
-    }
-
     next()
   }
 }
 
 // Role-based access control guard
-export function requireRoles(...allowedRoles: Array<'staff' | 'head' | 'admin'>) {
+export function requireRoles(...allowedRoles: Array<'staff' | 'head'>) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     if (!req.viewer) {
       res.status(401).json({
@@ -102,7 +88,7 @@ export function requireRoles(...allowedRoles: Array<'staff' | 'head' | 'admin'>)
   }
 }
 
-// Department head or administrator access guard
+// Department head access guard
 export function requireDepartmentHead() {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     if (!req.viewer) {
@@ -113,10 +99,10 @@ export function requireDepartmentHead() {
       return
     }
 
-    if (!req.viewer.isDepartmentHead && req.viewer.role !== 'admin') {
+    if (!req.viewer.isDepartmentHead) {
       res.status(403).json({
         error: 'Forbidden',
-        message: 'Access denied: requires Department Head or Administrator.',
+        message: 'Access denied: requires Department Head.',
       })
       return
     }

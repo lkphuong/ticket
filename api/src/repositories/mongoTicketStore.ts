@@ -13,7 +13,6 @@ import {
   type NotificationDocument,
   type RequestTemplateDocument,
   type TicketCodeCounterDocument,
-  type MemberOtpDocument,
   type TicketDocument,
   type TicketEmbeddedAttachment,
 } from '../db/schema.ts'
@@ -37,7 +36,6 @@ import type {
   ITemplateRepository,
   ITicketRepository,
   ITicketStore,
-  MemberOtp,
   TicketPageRequest,
   TicketPageResult,
   TicketQuery,
@@ -362,12 +360,8 @@ export class MongoMemberRepository implements IMemberRepository {
       role: member.role,
       isDepartmentHead: member.isDepartmentHead,
       isActive: member.isActive,
-      passwordHash: member.passwordHash,
-      requiresPasswordChange: member.requiresPasswordChange,
       email: member.email?.trim().toLowerCase() ?? null,
       avatarAttachmentId: member.avatarAttachmentId ?? null,
-      isVerified: member.isVerified,
-      otp: member.otp ? this.mapOtpToDocument(member.otp) : null,
       createdAt: member.createdAt ?? new Date(),
       updatedAt: new Date(),
     }
@@ -376,14 +370,6 @@ export class MongoMemberRepository implements IMemberRepository {
 
   async delete(id: string): Promise<void> {
     await this.collection.deleteOne({ _id: id })
-  }
-
-  private mapOtpToDocument(otp: MemberOtp): MemberOtpDocument {
-    return { hash: otp.hash, expiresAt: otp.expiresAt, attempts: otp.attempts, sentAt: otp.sentAt }
-  }
-
-  private mapDocumentToOtp(doc: MemberOtpDocument): MemberOtp {
-    return { hash: doc.hash, expiresAt: new Date(doc.expiresAt), attempts: doc.attempts, sentAt: new Date(doc.sentAt) }
   }
 
   private mapDocumentToMember(doc: MemberDocument): DbMember {
@@ -395,12 +381,8 @@ export class MongoMemberRepository implements IMemberRepository {
       role: doc.role,
       isDepartmentHead: doc.isDepartmentHead,
       isActive: doc.isActive,
-      passwordHash: doc.passwordHash,
-      requiresPasswordChange: doc.requiresPasswordChange,
       email: doc.email ?? undefined,
       avatarAttachmentId: doc.avatarAttachmentId ?? undefined,
-      isVerified: doc.isVerified,
-      otp: doc.otp ? this.mapDocumentToOtp(doc.otp) : undefined,
       createdAt: doc.createdAt ? new Date(doc.createdAt) : undefined,
       updatedAt: doc.updatedAt ? new Date(doc.updatedAt) : undefined,
     }

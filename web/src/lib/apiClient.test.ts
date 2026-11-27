@@ -148,61 +148,13 @@ describe('ApiClient', () => {
     expect(capturedBody).toContain('token-device-xyz')
   })
 
-  it('should_execute_cms_api_requests_with_correct_routes_and_payloads', async () => {
+  it('should_request_department_list_when_loading_the_directory', async () => {
     let capturedUrl = ''
     let capturedMethod = ''
 
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       capturedUrl = String(url)
       capturedMethod = init?.method || 'GET'
-      return new Response(JSON.stringify({ members: [], departments: [], templates: [], slas: [], auditLogs: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    }) as any
-
-    const client = new ApiClient('/api')
-    await client.cms.getMembers()
-    expect(capturedUrl).toBe('/api/cms/members')
-
-    await client.cms.lockMember('mbr-1')
-    expect(capturedUrl).toBe('/api/cms/members/mbr-1/lock')
-    expect(capturedMethod).toBe('POST')
-
-    await client.cms.unlockMember('mbr-1')
-    expect(capturedUrl).toBe('/api/cms/members/mbr-1/unlock')
-    expect(capturedMethod).toBe('POST')
-
-    await client.cms.resetPassword('mbr-1')
-    expect(capturedUrl).toBe('/api/cms/members/mbr-1/reset-password')
-    expect(capturedMethod).toBe('POST')
-
-    await client.cms.getDepartments()
-    expect(capturedUrl).toBe('/api/cms/departments')
-
-    await client.cms.getTemplates()
-    expect(capturedUrl).toBe('/api/cms/templates')
-
-    await client.cms.getSlas()
-    expect(capturedUrl).toBe('/api/cms/slas')
-
-    await client.cms.updateSla('urgent', 2, 8)
-    expect(capturedUrl).toBe('/api/cms/slas/urgent')
-    expect(capturedMethod).toBe('PUT')
-
-    await client.cms.getAuditLogs()
-    expect(capturedUrl).toBe('/api/cms/audit-logs')
-  })
-
-  it('should_execute_auth_registration_and_verification_api_calls', async () => {
-    let capturedUrl = ''
-    let capturedMethod = ''
-    let capturedBody = ''
-
-    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      capturedUrl = String(url)
-      capturedMethod = init?.method || 'GET'
-      capturedBody = String(init?.body || '')
       return new Response(JSON.stringify({ status: 'ok', departments: ['Kinh doanh'] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -214,33 +166,5 @@ describe('ApiClient', () => {
     await client.auth.getDepartments()
     expect(capturedUrl).toBe('/api/auth/departments')
     expect(capturedMethod).toBe('GET')
-
-    await client.auth.register({
-      username: 'nv001',
-      name: 'Nguyễn Văn Một',
-      department: 'Kinh doanh',
-      role: 'staff',
-      email: 'vanmot@gmail.com',
-      password: 'password123',
-    })
-    expect(capturedUrl).toBe('/api/auth/register')
-    expect(capturedMethod).toBe('POST')
-    expect(capturedBody).toContain('vanmot@gmail.com')
-
-    await client.auth.verifyEmail('tok-123')
-    expect(capturedUrl).toBe('/api/auth/verify-email')
-    expect(capturedMethod).toBe('POST')
-    expect(capturedBody).toContain('tok-123')
-
-    await client.auth.verifyEmail('654321', 'nv001')
-    expect(capturedUrl).toBe('/api/auth/verify-email')
-    expect(capturedMethod).toBe('POST')
-    expect(capturedBody).toContain('654321')
-    expect(capturedBody).toContain('nv001')
-
-    await client.auth.resendVerification('nv001')
-    expect(capturedUrl).toBe('/api/auth/resend-verification')
-    expect(capturedMethod).toBe('POST')
-    expect(capturedBody).toContain('nv001')
   })
 })

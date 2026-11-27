@@ -15,12 +15,6 @@ describe('Ticket CSV Export API', () => {
 
     const app = createApp(config, { store })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Head of CNTT (vankhoa)
     const headItLogin = await request(app)
       .post('/api/auth/login')
@@ -36,7 +30,6 @@ describe('Ticket CSV Export API', () => {
     return {
       app,
       store,
-      adminToken,
       headItToken,
       staffToken,
       now,
@@ -66,11 +59,11 @@ describe('Ticket CSV Export API', () => {
   }
 
   it('should_export_csv_with_utf8_bom_at_the_beginning', async () => {
-    const { app, adminToken } = await setup()
+    const { app, headItToken } = await setup()
 
     const res = await request(app)
       .get('/api/tickets/export')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toContain('text/csv')
@@ -91,7 +84,7 @@ describe('Ticket CSV Export API', () => {
   })
 
   it('should_strictly_restrict_exported_tickets_to_viewer_visibility_boundaries', async () => {
-    const { app, staffToken, headItToken, adminToken } = await setup()
+    const { app, staffToken, headItToken } = await setup()
 
     // 1. Staff export: only exports tickets where staff is requester or assignee
     const staffRes = await request(app)
@@ -121,24 +114,15 @@ describe('Ticket CSV Export API', () => {
     for (const row of headDataRows) {
       expect(row.includes('Công nghệ thông tin')).toBe(true)
     }
-
-    // 3. Admin export: exports all tickets across entire organization
-    const adminRes = await request(app)
-      .get('/api/tickets/export')
-      .set('Authorization', `Bearer ${adminToken}`)
-
-    expect(adminRes.status).toBe(200)
-    const adminLines = adminRes.text.split('\r\n').filter(Boolean)
-    expect(adminLines.length).toBeGreaterThan(headLines.length)
   })
 
   it('should_apply_identical_filter_and_search_parameters_to_csv_export', async () => {
-    const { app, adminToken } = await setup()
+    const { app, headItToken } = await setup()
 
     // Export with priority=urgent
     const exportRes = await request(app)
       .get('/api/tickets/export?priority=urgent')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(exportRes.status).toBe(200)
     const exportLines = exportRes.text.split('\r\n').filter(Boolean).slice(1)
@@ -146,14 +130,14 @@ describe('Ticket CSV Export API', () => {
     // Compare with ticket list endpoint under the same query
     const listRes = await request(app)
       .get('/api/tickets?priority=urgent&limit=100')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(listRes.status).toBe(200)
     expect(exportLines.length).toBe(listRes.body.total)
   })
 
   it('should_correctly_escape_vietnamese_commas_quotes_and_formula_prefixes', async () => {
-    const { app, store, adminToken } = await setup()
+    const { app, store, headItToken } = await setup()
 
     // Add ticket with quotes, commas, multiline and formula prefix
     const specialTicket = makeCustomTicket({
@@ -168,7 +152,7 @@ describe('Ticket CSV Export API', () => {
 
     const res = await request(app)
       .get('/api/tickets/export?query=TCK-ESCAPE-99')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(res.status).toBe(200)
     const text = res.text

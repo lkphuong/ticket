@@ -18,12 +18,6 @@ describe('Ticket Lifecycle Actions: Confirm, Rework, Reopen & Cancel API', () =>
     const ticketService = new TicketService(store, () => currentTime)
     const app = createApp(config, { store, ticketService })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Receiving Department Head in CNTT (vankhoa)
     const headItLogin = await request(app)
       .post('/api/auth/login')
@@ -55,7 +49,6 @@ describe('Ticket Lifecycle Actions: Confirm, Rework, Reopen & Cancel API', () =>
     return {
       app,
       store,
-      adminToken,
       headItToken,
       requesterToken,
       requestingHeadToken,
@@ -440,7 +433,6 @@ describe('Ticket Lifecycle Actions: Confirm, Rework, Reopen & Cancel API', () =>
       ['requester', 'requesterToken'],
       ['other staff', 'otherStaffToken'],
       ['receiving head', 'headItToken'],
-      ['admin', 'adminToken'],
     ] as const)('should_return_403_when_%s_tries_to_approve', async (_label, tokenKey) => {
       const context = await setup()
       const ticket = pendingTicket()

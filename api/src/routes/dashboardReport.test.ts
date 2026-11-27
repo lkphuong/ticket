@@ -20,12 +20,6 @@ describe('Dashboard & Performance Reports API', () => {
       reportService,
     })
 
-    // Authenticate System Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Head of CNTT (vankhoa)
     const headItLogin = await request(app)
       .post('/api/auth/login')
@@ -42,7 +36,6 @@ describe('Dashboard & Performance Reports API', () => {
       app,
       store,
       reportService,
-      adminToken,
       headItToken,
       staffToken,
       now,
@@ -137,14 +130,14 @@ describe('Dashboard & Performance Reports API', () => {
     })
     await store.tickets.save(onTimeTicket)
 
-    const adminViewer = {
-      name: 'Quản trị viên Hệ thống',
+    const companyWideViewer = {
+      name: 'Người xem toàn công ty',
       department: 'Công nghệ thông tin' as const,
       isDepartmentHead: false,
       isExecutive: true,
     }
 
-    const report = await reportService.getDashboardReport(adminViewer)
+    const report = await reportService.getDashboardReport(companyWideViewer)
     // Closed ticket is never reported as overdue warning
     expect(report.overdueCount).toBe(0)
     // Delivered on time, SLA compliance is 100%
@@ -160,7 +153,7 @@ describe('Dashboard & Performance Reports API', () => {
     })
     await store.tickets.save(lateTicket)
 
-    const reportWithLate = await reportService.getDashboardReport(adminViewer)
+    const reportWithLate = await reportService.getDashboardReport(companyWideViewer)
     // Closed tickets still never count as active overdue alerts
     expect(reportWithLate.overdueCount).toBe(0)
     // 1 out of 2 tickets finished late -> 50% compliance
@@ -181,14 +174,14 @@ describe('Dashboard & Performance Reports API', () => {
     })
     await store.tickets.save(undatedTicket)
 
-    const adminViewer = {
-      name: 'Quản trị viên Hệ thống',
+    const companyWideViewer = {
+      name: 'Người xem toàn công ty',
       department: 'Công nghệ thông tin' as const,
       isDepartmentHead: false,
       isExecutive: true,
     }
 
-    const report = await reportService.getDashboardReport(adminViewer)
+    const report = await reportService.getDashboardReport(companyWideViewer)
     expect(report.overdueCount).toBe(0)
     expect(report.onTimeRate).toBe(100)
   })
@@ -217,27 +210,21 @@ describe('Dashboard & Performance Reports API', () => {
     expect(deptParamRes.body.error).toBe('Forbidden')
   })
 
-  it('should_allow_admin_to_view_company_wide_dashboard_and_cross_department_matrix', async () => {
-    const { app, adminToken } = await setup()
+  it('should_forbid_cross_department_report_and_omit_company_matrix_when_viewer_is_department_head', async () => {
+    const { app, headItToken } = await setup()
 
-    // 1. Dashboard summary contains cross-department matrix and workload mosaic
     const dashboardRes = await request(app)
       .get('/api/reports/dashboard')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
     expect(dashboardRes.status).toBe(200)
-    expect(dashboardRes.body.departmentReport).toBeDefined()
-    expect(dashboardRes.body.departmentReport.length).toBeGreaterThan(0)
-    expect(dashboardRes.body.workload).toBeDefined()
+    expect(dashboardRes.body.departmentReport).toBeUndefined()
 
-    // 2. Dedicated cross-department endpoint provides structured performance rows
     const crossRes = await request(app)
       .get('/api/reports/cross-department')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headItToken}`)
 
-    expect(crossRes.status).toBe(200)
-    expect(crossRes.body.departmentReport).toBeDefined()
-    expect(crossRes.body.summary).toBeDefined()
-    expect(crossRes.body.summary.totalReceived).toBeGreaterThan(0)
+    expect(crossRes.status).toBe(403)
+    expect(crossRes.body.error).toBe('Forbidden')
   })
 })

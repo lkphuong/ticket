@@ -15,7 +15,7 @@ const PAGE_SIZE = 3
 
 const STAFF: Viewer = { name: 'Nguyễn Minh Anh', department: 'Kinh doanh', isDepartmentHead: false }
 const HEAD: Viewer = { name: 'Trần Quốc Bảo', department: 'Kinh doanh', isDepartmentHead: true }
-const ADMIN: Viewer = { name: 'Quản trị viên Hệ thống', department: 'Công nghệ thông tin', isDepartmentHead: false, isExecutive: true }
+const EXECUTIVE: Viewer = { name: 'Người xem toàn công ty', department: 'Công nghệ thông tin', isDepartmentHead: false, isExecutive: true }
 
 function withFilters(overrides: Partial<TicketFilters>): TicketFilters {
   return { ...DEFAULT_TICKET_FILTERS, ...overrides }
@@ -62,7 +62,7 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
       return idsOf(filterTickets(filterVisibleTickets(allTickets, viewer), filters, viewer, SEED_TIME))
     }
 
-    for (const [viewerLabel, viewer] of [['staff', STAFF], ['head', HEAD], ['admin', ADMIN]] as const) {
+    for (const [viewerLabel, viewer] of [['staff', STAFF], ['head', HEAD], ['executive', EXECUTIVE]] as const) {
       for (const [caseLabel, overrides] of FILTER_CASES) {
         it(`should_return_same_tickets_as_domain_rules_when_${viewerLabel}_lists_with_${caseLabel.replace(/ /g, '_')}`, async () => {
           const filters = withFilters(overrides)
@@ -79,7 +79,7 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
     }
 
     it('should_cover_every_ticket_exactly_once_when_walking_all_pages', async () => {
-      const query: TicketQuery = { viewer: ADMIN, filters: withFilters({ sort: 'priority_desc' }), now: SEED_TIME }
+      const query: TicketQuery = { viewer: EXECUTIVE, filters: withFilters({ sort: 'priority_desc' }), now: SEED_TIME }
       const matching = await store.tickets.findMatching(query)
 
       const walked: string[] = []
@@ -92,7 +92,7 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
     })
 
     it('should_sort_newest_first_when_using_default_order', async () => {
-      const { items } = await store.tickets.findPage({ viewer: ADMIN, filters: DEFAULT_TICKET_FILTERS, now: SEED_TIME }, { page: 1, limit: 50 })
+      const { items } = await store.tickets.findPage({ viewer: EXECUTIVE, filters: DEFAULT_TICKET_FILTERS, now: SEED_TIME }, { page: 1, limit: 50 })
 
       const updatedAt = items.map((ticket) => ticket.updatedAt)
       expect(updatedAt).toEqual([...updatedAt].sort().reverse())
@@ -155,11 +155,12 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
     })
 
     it('should_find_members_case_insensitively_when_looking_up_by_email_or_username', async () => {
-      const admin = await store.members.findByUsername('admin')
+      const member = (await store.members.findByUsername('minhanh'))!
+      await store.members.save({ ...member, email: 'minh.anh@example.com' })
 
-      expect((await store.members.findByEmail(' ADMIN@vtdesk.vn '))?.id).toBe(admin?.id)
+      expect((await store.members.findByEmail(' MINH.ANH@example.com '))?.id).toBe(member.id)
       expect(await store.members.findByEmail('nobody@example.com')).toBeNull()
-      expect((await store.members.findByUsernames(['ADMIN', 'minhanh', 'ghost'])).map((m) => m.username).sort()).toEqual(['admin', 'minhanh'])
+      expect((await store.members.findByUsernames(['MINHANH', 'vankhoa', 'ghost'])).map((m) => m.username).sort()).toEqual(['minhanh', 'vankhoa'])
       expect(await store.members.findByUsernames([])).toEqual([])
     })
 
@@ -188,15 +189,6 @@ function describeStoreContract(label: string, openStore: () => Promise<ITicketSt
 
       expect(counts['Kinh doanh']).toBe(all.filter((m) => m.department === 'Kinh doanh').length)
       expect(Object.values(counts).reduce((sum, value) => sum + value, 0)).toBe(all.length)
-    })
-
-    it('should_round_trip_hashed_otp_when_saving_member', async () => {
-      const member = (await store.members.findByUsername('minhanh'))!
-      const otp = { hash: 'a'.repeat(64), expiresAt: new Date('2026-11-05T12:10:00Z'), attempts: 2, sentAt: SEED_TIME }
-
-      await store.members.save({ ...member, otp })
-
-      expect((await store.members.findByUsername('minhanh'))?.otp).toEqual(otp)
     })
 
     it('should_report_only_ticket_ids_with_matching_type_when_finding_existing_keys', async () => {

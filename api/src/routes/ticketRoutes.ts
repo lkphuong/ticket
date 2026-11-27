@@ -17,7 +17,7 @@ import type {
   Viewer,
 } from '@vtdesk/domain'
 import type { AuthenticatedRequest } from '../middleware/authMiddleware.ts'
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../cms/pagination.ts'
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../http/pagination.ts'
 import type { ITicketStore } from '../repositories/interfaces.ts'
 import { TicketLimitExceededError } from '../tickets/ticketLimits.ts'
 import {
@@ -38,8 +38,6 @@ export function toDomainViewer(session: AuthenticatedRequest['viewer']): Viewer 
     name: session.name,
     department: session.department as Department,
     isDepartmentHead: session.isDepartmentHead,
-    // Administrator possesses full cross-department read visibility
-    isExecutive: session.role === 'admin',
   }
 }
 

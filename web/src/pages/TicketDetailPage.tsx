@@ -293,14 +293,12 @@ export function TicketDetailPage() {
               title={`Trao đổi nội bộ & chuyển giao (${ticket.comments.length})`}
             >
               <CommentThread comments={ticket.comments} />
-              {!viewer.isExecutive && !viewer.isAdmin && viewer.role !== 'admin' && (
               <CommentForm
                 onSubmit={async (body, attachments) => {
                   const err = await addComment(ticket.id, body, attachments);
                   report(err, "Đã gửi phản hồi thành công");
                 }}
               />
-              )}
             </Panel>
           </div>
 

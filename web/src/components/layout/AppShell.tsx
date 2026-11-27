@@ -19,11 +19,6 @@ const BASE_NAV_ITEMS: { to: string; label: string; end: boolean; icon: IconName 
   { to: '/tickets', label: 'Yêu cầu hỗ trợ', end: false, icon: 'inbox' },
 ]
 
-const ADMIN_NAV_ITEMS: { to: string; label: string; end: boolean; icon: IconName }[] = [
-  { to: '/cms', label: 'Quản trị hệ thống', end: false, icon: 'cog' },
-  { to: '/tickets', label: 'Danh sách yêu cầu', end: false, icon: 'inbox' },
-]
-
 function navLinkClass(isActive: boolean): string {
   const base = 'inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors'
   return isActive
@@ -88,11 +83,7 @@ export function AppShell() {
   const waitingCount = buildInbox(tickets, viewer).reduce((sum, group) => sum + group.tickets.length, 0)
   const role = getViewerRole(viewer)
 
-  // Administrators manage the system and only view tickets; they have no personal dashboard or ticket creation
-  const navItems =
-    role === 'admin'
-      ? ADMIN_NAV_ITEMS
-      : [...BASE_NAV_ITEMS, { to: NEW_TICKET_PATH, label: 'Tạo yêu cầu', end: true, icon: 'plus' as IconName }]
+  const navItems = [...BASE_NAV_ITEMS, { to: NEW_TICKET_PATH, label: 'Tạo yêu cầu', end: true, icon: 'plus' as IconName }]
 
   return (
     <div className="min-h-screen">

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Department, Viewer } from '../domain/ticket.ts'
-import { ApiError, apiClient, getStoredSessionToken, setSessionExpiredHandler, setStoredSessionToken } from '../lib/apiClient.ts'
+import { apiClient, getStoredSessionToken, setSessionExpiredHandler, setStoredSessionToken } from '../lib/apiClient.ts'
 import type { UserSessionProfile } from '../lib/apiClient.ts'
 import { AuthContext } from './authContext.ts'
 import type { AuthContextValue } from './authContext.ts'
@@ -21,9 +21,6 @@ function toViewer(user: UserSessionProfile): Viewer {
     department: user.department as Department,
     role: user.role,
     isDepartmentHead: user.isDepartmentHead,
-    isAdmin: user.role === 'admin',
-    isExecutive: user.role === 'admin',
-    requiresPasswordChange: user.requiresPasswordChange,
     avatarAttachmentId: user.avatarAttachmentId,
   }
 }
@@ -98,22 +95,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setViewer(toViewer(res.user))
   }, [])
 
-  const changePassword = useCallback(async (currentPassword: string, newPassword: string): Promise<string | null> => {
-    try {
-      await apiClient.auth.changePassword(currentPassword, newPassword)
-      setViewer((current) => (current ? { ...current, requiresPasswordChange: false } : null))
-      return null
-    } catch (err: any) {
-      if (err instanceof ApiError) {
-        return err.message
-      }
-      return 'Không thể thay đổi mật khẩu. Vui lòng kiểm tra lại.'
-    }
-  }, [])
-
   const value = useMemo<AuthContextValue>(
-    () => ({ viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar, changePassword }),
-    [viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar, changePassword],
+    () => ({ viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar }),
+    [viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

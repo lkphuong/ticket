@@ -17,12 +17,6 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
     const ticketService = new TicketService(store, () => fixedNow)
     const app = createApp(config, { store, ticketService })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Head of Cong nghe thong tin (vankhoa) - Receiving Head
     const headItLogin = await request(app)
       .post('/api/auth/login')
@@ -51,7 +45,6 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
       app,
       store,
       fixedNow,
-      adminToken,
       headItToken,
       staffItToken,
       headKinhDoanhToken,
@@ -60,7 +53,7 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
   }
 
   it('should_only_permit_receiving_department_head_to_assign_ticket', async () => {
-    const { app, store, adminToken, staffKinhDoanhToken, headKinhDoanhToken, headItToken } = await setup()
+    const { app, store, staffKinhDoanhToken, headKinhDoanhToken, headItToken } = await setup()
 
     // Create an open ticket sent to Cong nghe thong tin
     const ticket: Ticket = {
@@ -82,15 +75,7 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
     }
     await store.tickets.save(ticket)
 
-    // 1. Admin attempted assignment is rejected with 403 Forbidden
-    const adminRes = await request(app)
-      .patch(`/api/tickets/${ticket.id}/assign`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ assigneeName: 'Hoàng Gia Huy' })
-    expect(adminRes.status).toBe(403)
-    expect(adminRes.body.error).toBe('Forbidden')
-
-    // 2. Staff attempted assignment is rejected with 403 Forbidden
+    // 1. Staff attempted assignment is rejected with 403 Forbidden
     const staffRes = await request(app)
       .patch(`/api/tickets/${ticket.id}/assign`)
       .set('Authorization', `Bearer ${staffKinhDoanhToken}`)
@@ -98,7 +83,7 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
     expect(staffRes.status).toBe(403)
     expect(staffRes.body.error).toBe('Forbidden')
 
-    // 3. Sending Department Head attempted assignment is rejected with 403 Forbidden
+    // 2. Sending Department Head attempted assignment is rejected with 403 Forbidden
     const sendingHeadRes = await request(app)
       .patch(`/api/tickets/${ticket.id}/assign`)
       .set('Authorization', `Bearer ${headKinhDoanhToken}`)
@@ -106,7 +91,7 @@ describe('Ticket Assignment, Handoff, Priority & Due Date API', () => {
     expect(sendingHeadRes.status).toBe(403)
     expect(sendingHeadRes.body.error).toBe('Forbidden')
 
-    // 4. Receiving Department Head assignment succeeds
+    // 3. Receiving Department Head assignment succeeds
     const receivingHeadRes = await request(app)
       .patch(`/api/tickets/${ticket.id}/assign`)
       .set('Authorization', `Bearer ${headItToken}`)

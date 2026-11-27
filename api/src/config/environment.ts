@@ -7,18 +7,28 @@ export interface AppConfig {
   readonly port: number
   readonly mongodbUri?: string
   readonly mongodbDbName: string
-  readonly resendApiKey?: string
-  readonly resendFromEmail?: string
-  readonly otpHmacSecret?: string
   readonly uploadDir: string
-  readonly adminInitialPassword?: string
+  // Corporate directory that owns identities; development may omit it and use the in-memory demo directory
+  readonly mssql?: MssqlConfig
+  readonly headGroupCode: string
+}
+
+export interface MssqlConfig {
+  readonly host: string
+  readonly port: number
+  readonly database: string
+  readonly user: string
+  readonly password: string
+  readonly encrypt: boolean
 }
 
 const DEFAULT_PORT = 3001
 const DEFAULT_DATABASE_NAME = 'ticket'
 const DEFAULT_UPLOAD_DIR = './uploads'
 const MAX_NETWORK_PORT = 65535
-const PRODUCTION_REQUIRED_VARIABLES = ['RESEND_API_KEY', 'RESEND_FROM_EMAIL', 'OTP_HMAC_SECRET'] as const
+const DEFAULT_MSSQL_PORT = 1433
+const DEFAULT_HEAD_GROUP_CODE = 'TTNV_TBP'
+const MSSQL_REQUIRED_VARIABLES = ['MSSQL_HOST', 'MSSQL_DATABASE', 'MSSQL_USER', 'MSSQL_PASSWORD'] as const
 
 // Parses and validates port value to ensure bounded numeric network port
 function parsePort(value: string | undefined, defaultPort: number): number {
@@ -40,11 +50,24 @@ function parseEnvironment(value: string | undefined): Environment {
   throw new Error(`Invalid NODE_ENV environment variable: ${value}. Expected development, staging, or production.`)
 }
 
-// Production must deliver real verification emails and hash OTP codes with a stable secret
+// Production must sign users in against the corporate directory, so its connection settings are mandatory
 function assertProductionVariables(env: Record<string, string | undefined>): void {
-  const missing = PRODUCTION_REQUIRED_VARIABLES.filter((name) => !env[name]?.trim())
+  const missing = MSSQL_REQUIRED_VARIABLES.filter((name) => !env[name]?.trim())
   if (missing.length > 0) {
     throw new Error(`Missing required production environment variables: ${missing.join(', ')}.`)
+  }
+}
+
+// Builds the directory settings only when every required variable is present
+function parseMssqlConfig(env: Record<string, string | undefined>): MssqlConfig | undefined {
+  if (MSSQL_REQUIRED_VARIABLES.some((name) => !env[name]?.trim())) return undefined
+  return {
+    host: env.MSSQL_HOST!.trim(),
+    port: parsePort(env.MSSQL_PORT, DEFAULT_MSSQL_PORT),
+    database: env.MSSQL_DATABASE!.trim(),
+    user: env.MSSQL_USER!.trim(),
+    password: env.MSSQL_PASSWORD!,
+    encrypt: env.MSSQL_ENCRYPT?.trim().toLowerCase() === 'true',
   }
 }
 
@@ -58,11 +81,9 @@ export function loadEnvironmentConfig(env: Record<string, string | undefined> = 
     port: parsePort(env.PORT, DEFAULT_PORT),
     mongodbUri: env.MONGODB_URI?.trim() || undefined,
     mongodbDbName: env.MONGODB_DB_NAME?.trim() || DEFAULT_DATABASE_NAME,
-    resendApiKey: env.RESEND_API_KEY?.trim() || undefined,
-    resendFromEmail: env.RESEND_FROM_EMAIL?.trim() || undefined,
-    otpHmacSecret: env.OTP_HMAC_SECRET?.trim() || undefined,
     uploadDir: env.UPLOAD_DIR?.trim() || DEFAULT_UPLOAD_DIR,
-    adminInitialPassword: env.ADMIN_INITIAL_PASSWORD?.trim() || undefined,
+    mssql: parseMssqlConfig(env),
+    headGroupCode: env.TICKET_HEAD_GROUP_CODE?.trim() || DEFAULT_HEAD_GROUP_CODE,
   }
 }
 

@@ -1,28 +1,16 @@
 import type { Ticket, TicketFilters, Viewer } from '@vtdesk/domain'
 
-// Hashed one-time verification code with its expiry, failed attempt counter and last send time
-export interface MemberOtp {
-  hash: string
-  expiresAt: Date
-  attempts: number
-  sentAt: Date
-}
-
 export interface DbMember {
   id: string
   username: string
   name: string
   department: string
-  role: 'staff' | 'head' | 'admin'
+  role: 'staff' | 'head'
   isDepartmentHead: boolean
   isActive: boolean
-  passwordHash: string
-  requiresPasswordChange: boolean
   email?: string
   // Attachment id of the profile picture; the image itself lives in attachment storage
   avatarAttachmentId?: string
-  isVerified?: boolean
-  otp?: MemberOtp
   createdAt?: Date
   updatedAt?: Date
 }

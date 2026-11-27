@@ -15,7 +15,6 @@ const SESSION_INPUT = {
   department: 'Kinh doanh',
   role: 'staff' as const,
   isDepartmentHead: false,
-  requiresPasswordChange: false,
 }
 
 describe('MongoSessionService', () => {

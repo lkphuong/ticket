@@ -3,8 +3,9 @@ import { MongoSessionService } from './auth/mongoSessionService.ts'
 import { loadEnvironmentConfig, requireMongoUri } from './config/environment.ts'
 import { createDatabaseConnection } from './db/connection.ts'
 import { runMigrations } from './db/migrator.ts'
+import { DepartmentSyncService } from './identity/departmentSyncService.ts'
+import { MssqlIdentityProvider } from './identity/mssqlIdentityProvider.ts'
 import { DeadlineService } from './notifications/deadlineService.ts'
-import { ConsoleEmailService, ResendEmailService } from './notifications/emailService.ts'
 import { NotificationService } from './notifications/notificationService.ts'
 import { FirebasePushGateway } from './notifications/pushGateway.ts'
 import { MongoTicketStore } from './repositories/mongoTicketStore.ts'
@@ -17,9 +18,11 @@ const connection = createDatabaseConnection(requireMongoUri(config), config.mong
 await runMigrations(connection.db)
 const store = new MongoTicketStore(connection.db)
 const pushGateway = new FirebasePushGateway()
-const emailService = config.resendApiKey
-  ? new ResendEmailService(config.resendApiKey, config.resendFromEmail)
-  : new ConsoleEmailService()
+
+// The corporate directory owns identities and departments; mirror departments before serving requests
+if (!config.mssql) throw new Error('MSSQL_HOST, MSSQL_DATABASE, MSSQL_USER and MSSQL_PASSWORD must be set to start the API.')
+const identityProvider = new MssqlIdentityProvider(config.mssql)
+await new DepartmentSyncService(store.departments, identityProvider).syncAll()
 const notificationService = new NotificationService(store, undefined, () => new Date(), pushGateway)
 const deadlineService = new DeadlineService(store, notificationService)
 
@@ -31,7 +34,7 @@ const app = createApp(config, {
   notificationService,
   deadlineService,
   pushGateway,
-  emailService,
+  identityProvider,
   sessionService: new MongoSessionService(connection.db),
 })
 

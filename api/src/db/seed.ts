@@ -8,6 +8,14 @@ export const DEFAULT_SLAS = [
   { priority: 'low', responseHours: 24, resolutionHours: 120 },
 ] as const
 
+// Adds the default SLA of every priority that has none yet; safe to run against live data
+export async function seedDefaultSlas(store: ITicketStore): Promise<void> {
+  const existingPriorities = new Set((await store.slas.findAll()).map((sla) => sla.priority))
+  for (const sla of DEFAULT_SLAS) {
+    if (!existingPriorities.has(sla.priority)) await store.slas.save(sla)
+  }
+}
+
 // Seeds baseline enterprise master data and realistic relative mock dataset
 export async function seedDatabase(store: ITicketStore, now: Date = new Date()): Promise<void> {
   // 1. Seed canonical departments
@@ -18,12 +26,8 @@ export async function seedDatabase(store: ITicketStore, now: Date = new Date()):
   // Existing rows are never overwritten so re-running the seed keeps live data intact
   const existingUsernames = new Set((await store.members.findAll()).map((member) => member.username))
   const existingTemplateIds = new Set((await store.templates.findAll()).map((template) => template.id))
-  const existingSlaPriorities = new Set((await store.slas.findAll()).map((sla) => sla.priority))
 
-  // 2. Hash standard demo password using Bun bcrypt implementation
-  const passwordHash = await Bun.password.hash('ticket123', { algorithm: 'bcrypt', cost: 10 })
-
-  // 3. Seed organizational members (Head + Staff for all departments)
+  // 2. Seed organizational members (Head + Staff for all departments)
   for (let i = 0; i < MEMBERS.length; i++) {
     const m = MEMBERS[i]
     if (existingUsernames.has(m.username)) continue
@@ -35,30 +39,10 @@ export async function seedDatabase(store: ITicketStore, now: Date = new Date()):
       role: m.isDepartmentHead ? 'head' : 'staff',
       isDepartmentHead: m.isDepartmentHead,
       isActive: true,
-      passwordHash,
-      requiresPasswordChange: false,
-      isVerified: true,
     })
   }
 
-  // 4. Seed system Administrator account
-  if (!existingUsernames.has('admin')) {
-    await store.members.save({
-      id: deterministicUuid('member:admin'),
-      username: 'admin',
-      name: 'Quản trị viên Hệ thống',
-      department: 'Công nghệ thông tin',
-      role: 'admin',
-      isDepartmentHead: false,
-      isActive: true,
-      passwordHash,
-      requiresPasswordChange: false,
-      email: 'admin@vtdesk.vn',
-      isVerified: true,
-    })
-  }
-
-  // 5. Seed request templates
+  // 3. Seed request templates
   for (let i = 0; i < ENTERPRISE_TEMPLATES.length; i++) {
     const t = ENTERPRISE_TEMPLATES[i]
     if (existingTemplateIds.has(deterministicUuid(`template:${t.id}`))) continue
@@ -74,12 +58,10 @@ export async function seedDatabase(store: ITicketStore, now: Date = new Date()):
     })
   }
 
-  // 6. Seed default SLA parameters per priority
-  for (const sla of DEFAULT_SLAS) {
-    if (!existingSlaPriorities.has(sla.priority)) await store.slas.save(sla)
-  }
+  // 4. Seed default SLA parameters per priority
+  await seedDefaultSlas(store)
 
-  // 7. Seed mock tickets with relative dates covering every department, status and priority
+  // 5. Seed mock tickets with relative dates covering every department, status and priority
   for (const ticket of buildMockTickets(now)) {
     if (!(await store.tickets.findById(ticket.id))) await store.tickets.save(ticket)
   }

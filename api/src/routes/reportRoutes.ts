@@ -14,14 +14,12 @@ function toDomainViewer(viewerData?: AuthenticatedRequest['viewer']) {
       name: '',
       department: '' as Department,
       isDepartmentHead: false,
-      isExecutive: false,
     }
   }
   return {
     name: viewerData.name,
     department: viewerData.department as Department,
     isDepartmentHead: viewerData.isDepartmentHead,
-    isExecutive: viewerData.role === 'admin',
   }
 }
 

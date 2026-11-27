@@ -3,10 +3,13 @@ import type { Express, NextFunction, Request, Response } from 'express'
 import { DiskAttachmentStorage } from './attachments/attachmentStorage.ts'
 import type { IAttachmentStorage } from './attachments/attachmentStorage.ts'
 import { AuthService } from './auth/authService.ts'
-import { OtpService } from './auth/otpService.ts'
 import { MemorySessionService } from './auth/sessionService.ts'
 import type { ISessionService } from './auth/sessionService.ts'
-import { CmsService } from './cms/cmsService.ts'
+import { CatalogService } from './catalog/catalogService.ts'
+import { DepartmentSyncService } from './identity/departmentSyncService.ts'
+import { createDemoIdentityProvider } from './identity/demoDirectory.ts'
+import type { IIdentityProvider } from './identity/identityProvider.ts'
+import { MssqlIdentityProvider } from './identity/mssqlIdentityProvider.ts'
 import { DepartmentTransferService } from './members/departmentTransferService.ts'
 import type { AppConfig } from './config/environment.ts'
 import { createAuthMiddleware } from './middleware/authMiddleware.ts'
@@ -16,7 +19,6 @@ import type { ITicketStore } from './repositories/interfaces.ts'
 import { createAttachmentRouter } from './routes/attachmentRoutes.ts'
 import { createAuthRouter } from './routes/authRoutes.ts'
 import type { AuthRateLimitOptions } from './routes/authRoutes.ts'
-import { createCmsRouter } from './routes/cmsRoutes.ts'
 import { createDepartmentTransferRouter } from './routes/departmentTransferRoutes.ts'
 import { createMemberDirectoryRouter } from './routes/memberDirectoryRoutes.ts'
 import { createHealthRouter } from './routes/health.ts'
@@ -24,7 +26,6 @@ import { createNotificationRouter } from './routes/notificationRoutes.ts'
 import { createReportRouter } from './routes/reportRoutes.ts'
 import { createTicketRouter } from './routes/ticketRoutes.ts'
 import { DeadlineService } from './notifications/deadlineService.ts'
-import { ConsoleEmailService, MockEmailService, ResendEmailService, type IEmailService } from './notifications/emailService.ts'
 import { NotificationService } from './notifications/notificationService.ts'
 import { FirebasePushGateway, type IPushGateway } from './notifications/pushGateway.ts'
 import { ReportService } from './reports/reportService.ts'
@@ -34,10 +35,10 @@ export interface AppDependencies {
   readonly store?: ITicketStore
   readonly sessionService?: ISessionService
   readonly authService?: AuthService
-  readonly cmsService?: CmsService
+  readonly catalogService?: CatalogService
+  readonly identityProvider?: IIdentityProvider
   readonly departmentTransferService?: DepartmentTransferService
   readonly pushGateway?: IPushGateway
-  readonly emailService?: IEmailService
   readonly notificationService?: NotificationService
   readonly deadlineService?: DeadlineService
   readonly reportService?: ReportService
@@ -48,28 +49,34 @@ export interface AppDependencies {
 
 const JSON_BODY_LIMIT = '1mb'
 
+// Production must use the corporate directory; development without one falls back to sample employees
+function resolveIdentityProvider(config: AppConfig): IIdentityProvider {
+  if (config.mssql) return new MssqlIdentityProvider(config.mssql)
+  if (config.nodeEnv === 'production') {
+    throw new Error('The corporate directory (MSSQL_*) must be configured in production.')
+  }
+  return createDemoIdentityProvider(config)
+}
+
 // Factory constructing configured Express application instance
 export function createApp(config: AppConfig, deps: AppDependencies = {}): Express {
   const app = express()
 
   const store = deps.store ?? new InMemoryTicketStore()
   const sessionService = deps.sessionService ?? new MemorySessionService()
-  const defaultEmailService = config.resendApiKey
-    ? new ResendEmailService(config.resendApiKey, config.resendFromEmail)
-    : config.nodeEnv === 'production'
-      ? new ConsoleEmailService()
-      : new MockEmailService()
-  const emailService = deps.emailService ?? defaultEmailService
   const attachmentStorage = deps.attachmentStorage ?? new DiskAttachmentStorage(config.uploadDir)
+  const identityProvider = deps.identityProvider ?? resolveIdentityProvider(config)
+  const departmentSync = new DepartmentSyncService(store.departments, identityProvider)
   const authService = deps.authService ?? new AuthService(
       store.members,
       sessionService,
+      identityProvider,
+      departmentSync,
       store.departments,
-      emailService,
-      config.otpHmacSecret ? new OtpService(config.otpHmacSecret) : undefined,
+      { headGroupCode: config.headGroupCode },
       attachmentStorage,
     )
-  const cmsService = deps.cmsService ?? new CmsService(store)
+  const catalogService = deps.catalogService ?? new CatalogService(store)
   const pushGateway = deps.pushGateway ?? new FirebasePushGateway()
   const notificationService = deps.notificationService ?? new NotificationService(store, undefined, () => new Date(), pushGateway)
   const departmentTransferService = deps.departmentTransferService ?? new DepartmentTransferService(store, notificationService)
@@ -92,15 +99,15 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   // Authentication routing
   app.use('/api/auth', createAuthRouter(authService, authMiddleware, deps.authRateLimits))
 
-  // General authenticated template and SLA discovery endpoints (Staff, Head, Admin)
+  // General authenticated template and SLA discovery endpoints (Staff, Head)
   app.get('/api/templates', authMiddleware, async (req: Request, res: Response) => {
     const department = req.query.department as string | undefined
-    const list = await cmsService.listTemplates(department, false)
+    const list = await catalogService.listTemplates(department)
     res.status(200).json({ templates: list })
   })
 
   app.get('/api/slas', authMiddleware, async (_req: Request, res: Response) => {
-    const list = await cmsService.listDefaultSlas()
+    const list = await catalogService.listDefaultSlas()
     res.status(200).json({ slas: list })
   })
 
@@ -109,9 +116,6 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
 
   // Department transfer requests and head approvals
   app.use('/api/department-transfers', createDepartmentTransferRouter(departmentTransferService, authMiddleware))
-
-  // CMS management routing
-  app.use('/api/cms', createCmsRouter(cmsService, authMiddleware))
 
   // Ticket processing and query routing
   app.use('/api/tickets', createTicketRouter(store, authMiddleware, ticketService))

@@ -133,7 +133,7 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
   const { members } = useMemberDirectory()
   const assigneeOptions = [
     { value: ANY_ASSIGNEE_VALUE, label: 'Mọi người xử lý' },
-    ...members.filter((member) => member.role !== 'admin').map((member) => ({ value: member.name, label: member.name })),
+    ...members.map((member) => ({ value: member.name, label: member.name })),
   ]
   const chips = describeActiveFilters(filters)
   const advancedCount = chips.filter((chip) => chip.key !== 'query').length

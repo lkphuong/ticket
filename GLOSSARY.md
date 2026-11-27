@@ -13,7 +13,7 @@ Phòng của người tạo Ticket và phòng chịu trách nhiệm xử lý Tic
 _Avoid_: Phòng nguồn, phòng đích
 
 **Nhân viên**:
-Người dùng thường, tạo Ticket và nghiệm thu kết quả. Khi được giao một Ticket thì đóng vai Chuyên viên của Ticket đó.
+Người dùng của danh bạ công ty không thuộc nhóm `TTNV_TBP`, tạo Ticket và nghiệm thu kết quả. Khi được giao một Ticket thì đóng vai Chuyên viên của Ticket đó.
 _Avoid_: Staff, User
 
 **Chuyên viên**:
@@ -21,12 +21,8 @@ Nhân viên đang được giao xử lý một Ticket. Không phải vai trò t�
 _Avoid_: Handler (như một vai trò)
 
 **Trưởng phòng**:
-Người quản lý một phòng ban, nhận hàng đợi Ticket gửi đến phòng và phân công Chuyên viên.
+Người thuộc nhóm `TTNV_TBP` của danh bạ công ty, quản lý một phòng ban, nhận hàng đợi Ticket gửi đến phòng và phân công Chuyên viên.
 _Avoid_: Quản lý, Manager
-
-**Quản trị**:
-Vai trò tài khoản xem được toàn bộ Ticket và báo cáo, quản lý dữ liệu danh mục qua CMS, nhưng không thao tác nghiệp vụ trên Ticket.
-_Avoid_: Admin, Lãnh đạo
 
 **Kết cục đóng**:
 Lý do một Ticket ở trạng thái Đã đóng, hoặc Hoàn thành (đã nghiệm thu) hoặc Đã hủy. Đã hủy luôn có lý do. Không phải một trạng thái.
@@ -56,9 +52,9 @@ _Avoid_: Rating, đánh giá
 Cam kết hạn xử lý của một Ticket, thể hiện qua hạn chót và trạng thái hạn (còn hạn, hôm nay, quá hạn, không hạn).
 _Avoid_: Deadline
 
-**Danh mục**:
-Dữ liệu cấu hình do Quản trị quản lý qua CMS: thành viên, phòng ban, mẫu yêu cầu và SLA mặc định.
-_Avoid_: Master data
+**Danh bạ công ty**:
+Nguồn danh tính duy nhất (SQL Server): tài khoản đăng nhập, nhóm quyền và phòng ban. Ứng dụng chỉ đọc, không ghi ngược. Mỗi lần đăng nhập thành công, thành viên và phòng ban được đồng bộ vào kho cục bộ.
+_Avoid_: Master data, CMS
 
 **Mẫu yêu cầu**:
 Khuôn nhập sẵn của một phòng tiếp nhận để người gửi khởi tạo Ticket nhanh và đủ thông tin.

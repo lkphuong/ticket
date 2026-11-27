@@ -51,7 +51,7 @@ export interface TicketCreator {
   readonly username: string
   readonly name: string
   readonly department: string
-  readonly role: 'staff' | 'head' | 'admin'
+  readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
 }
 
@@ -143,20 +143,14 @@ export class TicketService {
 
   // Creates a validated work ticket and safely allocates an incremental sequential ID
   async createTicket(input: CreateTicketInput, creator: TicketCreator): Promise<Ticket> {
-    // 1. Enforce organizational role constraint: System Administrators supervise only
-    if (creator.role === 'admin') {
-      throw new TicketAuthorizationError('Quản trị viên chỉ có quyền giám sát, không được tạo Ticket.')
-    }
-
     const now = this.clock()
     const domainViewer: Viewer = {
       name: creator.name,
       department: creator.department as Department,
       isDepartmentHead: creator.isDepartmentHead,
-      isExecutive: false,
     }
 
-    // 2. Resolve default due date from SLA if not explicitly provided
+    // 1. Resolve default due date from SLA if not explicitly provided
     let resolvedDueDate = input.dueDate?.trim() || ''
     if (!resolvedDueDate) {
       const sla = await this.store.slas.findByPriority(input.priority)
@@ -177,13 +171,13 @@ export class TicketService {
       attachments: (input.attachments ?? []).map(normalizeAttachment),
     }
 
-    // 3. Run pure domain validation rules
+    // 2. Run pure domain validation rules
     const errors = validateNewTicket(domainInput, domainViewer, now)
     if (Object.keys(errors).length > 0) {
       throw new TicketValidationError('Dữ liệu yêu cầu không hợp lệ.', errors as Record<string, string>)
     }
 
-    // 4. Guarantee atomic ID assignment under concurrent load
+    // 3. Guarantee atomic ID assignment under concurrent load
     const createdTicket = await this.mutex.runExclusive(async () => {
       const codePrefix = (await this.store.departments.findCodePrefix(domainInput.toDepartment)) ?? deriveDepartmentCodePrefix(domainInput.toDepartment)
       const code = await this.store.tickets.allocateCode(codePrefix, now)
@@ -284,7 +278,6 @@ export class TicketService {
       name: creator.name,
       department: creator.department as Department,
       isDepartmentHead: creator.isDepartmentHead,
-      isExecutive: creator.role === 'admin',
     }
 
     if (!canEditPriority(ticket, viewer)) {
@@ -319,7 +312,6 @@ export class TicketService {
       name: creator.name,
       department: creator.department as Department,
       isDepartmentHead: creator.isDepartmentHead,
-      isExecutive: creator.role === 'admin',
     }
 
     if (!canEditDueDate(ticket, viewer)) {
@@ -485,7 +477,6 @@ export class TicketService {
       name: creator.name,
       department: creator.department as Department,
       isDepartmentHead: creator.isDepartmentHead,
-      isExecutive: creator.role === 'admin',
     }
 
     // 1. Enforce visibility boundary: users cannot comment on inaccessible tickets
@@ -707,11 +698,10 @@ export class TicketService {
       department: creator.department as Department,
       isDepartmentHead: creator.role === 'head' && creator.isDepartmentHead,
       role: creator.role,
-      isExecutive: creator.role === 'admin',
     }
 
     // Authority is checked before state so outsiders learn nothing about the ticket's progress
-    if (!viewer.isDepartmentHead || viewer.department !== ticket.fromDepartment || viewer.isExecutive) {
+    if (!viewer.isDepartmentHead || viewer.department !== ticket.fromDepartment) {
       throw new TicketAuthorizationError(`Chỉ Trưởng phòng của phòng gửi mới có quyền ${actionLabel}.`)
     }
 
@@ -874,7 +864,6 @@ export class TicketService {
       name: creator.name,
       department: creator.department as Department,
       isDepartmentHead: creator.isDepartmentHead,
-      isExecutive: creator.role === 'admin',
     }
 
     // 1. Only requester or receiving department head can cancel

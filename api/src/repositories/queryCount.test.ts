@@ -4,7 +4,6 @@ import { MongoClient } from 'mongodb'
 import type { CommandStartedEvent, Db } from 'mongodb'
 import { DEFAULT_TICKET_FILTERS } from '@vtdesk/domain'
 import type { Ticket } from '@vtdesk/domain'
-import { CmsService } from '../cms/cmsService.ts'
 import { runMigrations } from '../db/migrator.ts'
 import { resetDatabase } from '../db/resetDatabase.ts'
 import { seedDatabase } from '../db/seed.ts'
@@ -18,7 +17,6 @@ const NOW = new Date('2026-11-05T12:00:00Z')
 const SMALL_ROW_COUNT = 3
 const LARGE_ROW_COUNT = 40
 const DATA_COMMANDS = new Set(['find', 'aggregate', 'count', 'distinct', 'insert', 'update', 'delete', 'findAndModify'])
-const ADMIN_ACTOR = { userId: 'admin-id', username: 'admin', name: 'Quản trị viên Hệ thống', department: 'Công nghệ thông tin', role: 'admin' as const }
 
 let mongod: MongoMemoryServer
 let client: MongoClient
@@ -76,18 +74,6 @@ async function expectConstantCommandCount(measure: (rowCount: number) => Promise
 }
 
 describe('database command count stays constant as row count grows', () => {
-  it('should_send_same_number_of_commands_when_listing_department_summaries_for_few_or_many_departments', async () => {
-    await expectConstantCommandCount(async (rowCount) => {
-      await resetAndSeed()
-      for (let index = 0; index < rowCount; index++) {
-        await store.departments.create(`Phòng thử ${index}`, `PT${index}`)
-      }
-      const cms = new CmsService(store)
-
-      return countDatabaseCommands(() => cms.listDepartmentSummaries(undefined, { page: 1, limit: 100 }))
-    })
-  })
-
   it('should_send_same_number_of_commands_when_checking_deadlines_for_few_or_many_overdue_tickets', async () => {
     await expectConstantCommandCount(async (rowCount) => {
       await resetAndSeed()
@@ -139,23 +125,10 @@ describe('database command count stays constant as row count grows', () => {
 
       return countDatabaseCommands(() =>
         store.tickets.findPage(
-          { viewer: { name: ADMIN_ACTOR.name, department: 'Công nghệ thông tin', isDepartmentHead: false, isExecutive: true }, filters: DEFAULT_TICKET_FILTERS, now: NOW },
+          { viewer: { name: 'Đặng Văn Khoa', department: 'Công nghệ thông tin', isDepartmentHead: true }, filters: DEFAULT_TICKET_FILTERS, now: NOW },
           { page: 1, limit: 20 },
         ),
       )
-    })
-  })
-
-  it('should_send_same_number_of_commands_when_locking_a_member_with_few_or_many_assigned_tickets', async () => {
-    await expectConstantCommandCount(async (rowCount) => {
-      await resetAndSeed()
-      const [template] = await store.tickets.findAll()
-      await store.tickets.saveMany(cloneTickets(template, rowCount, { status: 'in_progress', assigneeName: 'Đặng Văn Khoa', cancelReason: undefined }))
-      const member = (await store.members.findByNames(['Đặng Văn Khoa']))[0]
-      await store.members.save({ ...member, isDepartmentHead: false, role: 'staff' })
-      const cms = new CmsService(store)
-
-      return countDatabaseCommands(() => cms.lockMember(ADMIN_ACTOR, member.id))
     })
   })
 })

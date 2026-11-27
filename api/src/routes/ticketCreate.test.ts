@@ -16,12 +16,6 @@ describe('Create Ticket API', () => {
     const ticketService = new TicketService(store, () => fixedNow)
     const app = createApp(config, { store, ticketService })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Staff in Kinh doanh (minhanh)
     const staffKinhDoanhLogin = await request(app)
       .post('/api/auth/login')
@@ -34,28 +28,8 @@ describe('Create Ticket API', () => {
       .send({ username: 'quocbao', password: 'ticket123' })
     const headToken = headKinhDoanhLogin.body.token
 
-    return { app, store, fixedNow, adminToken, staffToken, headToken }
+    return { app, store, fixedNow, staffToken, headToken }
   }
-
-  it('should_reject_admin_from_creating_tickets_with_forbidden_status', async () => {
-    const { app, adminToken } = await setup()
-
-    const res = await request(app)
-      .post('/api/tickets')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        title: 'Thử nghiệm tạo ticket bởi Admin',
-        description: 'Mô tả chi tiết yêu cầu cần hỗ trợ kỹ thuật',
-        purpose: 'Kiểm tra quyền hạn tạo ticket',
-        expectedResult: 'Hệ thống từ chối yêu cầu tạo ticket',
-        priority: 'high',
-        toDepartment: 'Kế toán',
-      })
-
-    expect(res.status).toBe(403)
-    expect(res.body.error).toBe('Forbidden')
-    expect(res.body.message).toBe('Quản trị viên chỉ có quyền giám sát, không được tạo Ticket.')
-  })
 
   it('should_return_comprehensive_validation_errors_for_each_invalid_field', async () => {
     const { app, staffToken } = await setup()

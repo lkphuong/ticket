@@ -14,12 +14,6 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
     await seedDatabase(store, now)
     const app = createApp(config, { store })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Head of Kinh doanh (quocbao)
     const headLogin = await request(app)
       .post('/api/auth/login')
@@ -32,7 +26,7 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
       .send({ username: 'minhanh', password: 'ticket123' })
     const staffToken = staffLogin.body.token
 
-    return { app, store, now, adminToken, headToken, staffToken }
+    return { app, store, now, headToken, staffToken }
   }
 
   it('should_restrict_staff_visibility_to_only_involved_tickets', async () => {
@@ -71,17 +65,16 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
     expect(allAllowed).toBe(true)
   })
 
-  it('should_allow_system_admin_to_view_all_tickets_across_entire_organization', async () => {
-    const { app, store, adminToken } = await setup()
+  it('should_hide_tickets_of_unrelated_departments_when_head_lists_tickets', async () => {
+    const { app, store, headToken } = await setup()
     const allStoredTickets = await store.tickets.findAll()
 
     const res = await request(app)
       .get('/api/tickets?limit=100')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headToken}`)
 
     expect(res.status).toBe(200)
-    expect(res.body.total).toBe(allStoredTickets.length)
-    expect(res.body.tickets.length).toBe(allStoredTickets.length)
+    expect(res.body.total).toBeLessThan(allStoredTickets.length)
   })
 
   it('should_filter_correctly_by_each_mailbox_scope', async () => {
@@ -110,12 +103,12 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
   })
 
   it('should_filter_tickets_by_status_priority_and_assignment_state', async () => {
-    const { app, adminToken } = await setup()
+    const { app, headToken } = await setup()
 
     // Status filter
     const statusRes = await request(app)
       .get('/api/tickets?status=open')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headToken}`)
     expect(statusRes.status).toBe(200)
     expect(statusRes.body.tickets.length).toBeGreaterThan(0)
     expect(statusRes.body.tickets.every((t: any) => t.status === 'open')).toBe(true)
@@ -123,7 +116,7 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
     // Priority filter
     const prioRes = await request(app)
       .get('/api/tickets?priority=urgent')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headToken}`)
     expect(prioRes.status).toBe(200)
     expect(prioRes.body.tickets.length).toBeGreaterThan(0)
     expect(prioRes.body.tickets.every((t: any) => t.priority === 'urgent')).toBe(true)
@@ -131,55 +124,55 @@ describe('Ticket List API - Scopes, Filters, Search & Visibility', () => {
     // Unassigned filter
     const unassignedRes = await request(app)
       .get('/api/tickets?assignment=unassigned')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headToken}`)
     expect(unassignedRes.status).toBe(200)
     expect(unassignedRes.body.tickets.every((t: any) => !t.assigneeName)).toBe(true)
   })
 
   it('should_support_full_text_search_with_vietnamese_diacritics_and_case_insensitivity', async () => {
-    const { app, adminToken } = await setup()
+    const { app, headToken } = await setup()
 
     // Search by Vietnamese title substring with diacritics
     const resDiacritic = await request(app)
-      .get('/api/tickets?query=' + encodeURIComponent('hệ thống'))
-      .set('Authorization', `Bearer ${adminToken}`)
+      .get('/api/tickets?query=' + encodeURIComponent('tài khoản'))
+      .set('Authorization', `Bearer ${headToken}`)
 
     expect(resDiacritic.status).toBe(200)
     expect(resDiacritic.body.tickets.length).toBeGreaterThan(0)
     expect(
       resDiacritic.body.tickets.some((t: any) =>
-        t.title.toLowerCase().includes('hệ thống') || t.description.toLowerCase().includes('hệ thống'),
+        t.title.toLowerCase().includes('tài khoản') || t.description.toLowerCase().includes('tài khoản'),
       ),
     ).toBe(true)
 
     // Search by department name
     const resDept = await request(app)
       .get('/api/tickets?query=' + encodeURIComponent('Kế toán'))
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${headToken}`)
 
     expect(resDept.status).toBe(200)
     expect(resDept.body.tickets.length).toBeGreaterThan(0)
   })
 
   it('should_paginate_and_sort_stably', async () => {
-    const { app, adminToken } = await setup()
+    const { app, headToken } = await setup()
 
     const page1Res = await request(app)
-      .get('/api/tickets?page=1&limit=5&sort=priority_desc')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .get('/api/tickets?page=1&limit=3&sort=priority_desc')
+      .set('Authorization', `Bearer ${headToken}`)
 
     expect(page1Res.status).toBe(200)
-    expect(page1Res.body.tickets.length).toBe(5)
+    expect(page1Res.body.tickets.length).toBe(3)
     expect(page1Res.body.page).toBe(1)
-    expect(page1Res.body.limit).toBe(5)
+    expect(page1Res.body.limit).toBe(3)
     expect(page1Res.body.totalPages).toBeGreaterThanOrEqual(3)
 
     const page2Res = await request(app)
-      .get('/api/tickets?page=2&limit=5&sort=priority_desc')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .get('/api/tickets?page=2&limit=3&sort=priority_desc')
+      .set('Authorization', `Bearer ${headToken}`)
 
     expect(page2Res.status).toBe(200)
-    expect(page2Res.body.tickets.length).toBe(5)
+    expect(page2Res.body.tickets.length).toBe(3)
     expect(page2Res.body.page).toBe(2)
 
     // Stable pagination guarantees no overlapping IDs across adjacent pages

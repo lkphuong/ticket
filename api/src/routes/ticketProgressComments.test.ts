@@ -17,12 +17,6 @@ describe('Ticket Progress Updates, Comments & SLA Pausing API', () => {
     const ticketService = new TicketService(store, () => currentTime)
     const app = createApp(config, { store, ticketService })
 
-    // Authenticate Admin
-    const adminLogin = await request(app)
-      .post('/api/auth/login')
-      .send({ username: 'admin', password: 'ticket123' })
-    const adminToken = adminLogin.body.token
-
     // Authenticate Assigned Specialist in CNTT (giahuy)
     const specialistLogin = await request(app)
       .post('/api/auth/login')
@@ -48,7 +42,6 @@ describe('Ticket Progress Updates, Comments & SLA Pausing API', () => {
     return {
       app,
       store,
-      adminToken,
       specialistToken,
       otherSpecialistToken,
       requesterToken,
@@ -57,7 +50,7 @@ describe('Ticket Progress Updates, Comments & SLA Pausing API', () => {
   }
 
   it('should_only_permit_assigned_specialist_to_update_progress_status', async () => {
-    const { app, store, adminToken, requesterToken, otherSpecialistToken, specialistToken } = await setup()
+    const { app, store, requesterToken, otherSpecialistToken, specialistToken } = await setup()
 
     const ticket: Ticket = {
       id: 'TCK-PROGRESS-AUTH',
@@ -77,14 +70,6 @@ describe('Ticket Progress Updates, Comments & SLA Pausing API', () => {
       comments: [],
     }
     await store.tickets.save(ticket)
-
-    // Admin rejected with 403
-    const adminRes = await request(app)
-      .patch(`/api/tickets/${ticket.id}/status`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'resolved' })
-    expect(adminRes.status).toBe(403)
-    expect(adminRes.body.error).toBe('Forbidden')
 
     // Requester rejected with 403
     const reqRes = await request(app)
