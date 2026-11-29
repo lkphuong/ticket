@@ -18,7 +18,7 @@ export function SearchField({ value, onChange, placeholder, ariaLabel }: SearchF
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-md border border-line-strong bg-surface py-1.5 pr-9 pl-9 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-600 focus:outline-none focus:ring-2 focus:ring-accent-600/25 [&::-webkit-search-cancel-button]:hidden"
+        className="w-full rounded-[12px] border-2 border-ink bg-surface py-1.5 pr-9 pl-9 text-sm font-semibold text-ink placeholder:font-normal placeholder:text-ink-muted/70 transition-shadow hover:border-accent-700 focus:border-accent-600 focus:shadow-[3px_4px_0_var(--color-pop)] focus:outline-none focus:ring-4 focus:ring-accent-600/15 [&::-webkit-search-cancel-button]:hidden"
       />
       {value !== '' && (
         <IconButton

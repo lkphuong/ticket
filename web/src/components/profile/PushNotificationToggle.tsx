@@ -1,5 +1,6 @@
 // Switch that opts this browser in or out of push notifications
 
+import { SakugaToggle } from '../sakuga/SakugaToggle.tsx'
 import type { PushNotificationControls } from '../../lib/usePushNotifications.ts'
 
 interface PushNotificationToggleProps {
@@ -17,6 +18,11 @@ function describeState(push: PushNotificationControls): string {
 export function PushNotificationToggle({ push }: PushNotificationToggleProps) {
   const canToggle = push.isSupported && push.permission !== 'denied' && !push.isBusy
 
+  function handleChange(nextEnabled: boolean) {
+    if (nextEnabled === push.isEnabled) return
+    void (nextEnabled ? push.enable() : push.disable())
+  }
+
   return (
     <section aria-labelledby="profile-push-heading" className="flex flex-col gap-2">
       <h3 id="profile-push-heading" className="text-xs font-bold tracking-wider text-ink uppercase">
@@ -26,23 +32,32 @@ export function PushNotificationToggle({ push }: PushNotificationToggleProps) {
         <p id="profile-push-description" className="text-xs text-ink-muted">
           {describeState(push)}
         </p>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={push.isEnabled}
-          aria-labelledby="profile-push-heading"
-          aria-describedby="profile-push-description"
+        <SakugaToggle
+          label="Thông báo đẩy"
+          checked={push.isEnabled}
           disabled={!canToggle}
-          onClick={() => void (push.isEnabled ? push.disable() : push.enable())}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:ring-2 focus:ring-accent-600/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
-            push.isEnabled ? 'bg-accent-600' : 'bg-line-strong'
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`inline-block size-5 rounded-full bg-white shadow-xs transition-transform ${push.isEnabled ? 'translate-x-5.5' : 'translate-x-0.5'}`}
-          />
-        </button>
+          onChange={handleChange}
+          settledKey={String(push.isBusy)}
+          fallback={
+            <button
+              type="button"
+              role="switch"
+              aria-checked={push.isEnabled}
+              aria-labelledby="profile-push-heading"
+              aria-describedby="profile-push-description"
+              disabled={!canToggle}
+              onClick={() => handleChange(!push.isEnabled)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:ring-2 focus:ring-accent-600/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+                push.isEnabled ? 'bg-accent-600' : 'bg-line-strong'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block size-5 rounded-full bg-white shadow-xs transition-transform ${push.isEnabled ? 'translate-x-5.5' : 'translate-x-0.5'}`}
+              />
+            </button>
+          }
+        />
       </div>
     </section>
   )

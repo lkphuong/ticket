@@ -19,12 +19,12 @@ export const STATUS_MARK_CLASSES: Record<TicketStatus, string> = {
   closed: 'bg-ash-700',
 }
 
-// Priority is drawn as an outline so it never reads as a second status fill
+// Priority badges share the inked frame; only high and urgent carry a fill
 export const PRIORITY_TONE_CLASSES: Record<TicketPriority, string> = {
-  low: 'text-ash-700 ring-1 ring-line-strong ring-inset',
-  medium: 'text-ink ring-1 ring-line-strong ring-inset',
-  high: 'text-ochre-800 ring-2 ring-ochre-500 ring-inset',
-  urgent: 'text-brick-700 ring-2 ring-brick-500 ring-inset',
+  low: 'bg-surface text-ash-700',
+  medium: 'bg-surface text-ink',
+  high: 'bg-ochre-100 text-ochre-800',
+  urgent: 'bg-brick-500 text-white',
 }
 
 // Frames that carry status on a department tile
@@ -37,6 +37,6 @@ export const STATUS_RING_CLASSES: Record<TicketStatus, string> = {
   closed: 'ring-ash-700',
 }
 
-export const OVERDUE_RING_CLASS = 'ring-brick-500'
+export const OVERDUE_RING_CLASS = 'ring-ink'
 
-export const OVERDUE_MARK_CLASS = 'bg-brick-500'
+export const OVERDUE_MARK_CLASS = 'bg-ink'

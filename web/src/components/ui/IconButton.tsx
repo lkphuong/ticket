@@ -23,7 +23,7 @@ export function IconButton({ icon, label, tone = 'neutral', className = '', type
       type={type}
       aria-label={label}
       title={label}
-      className={`inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/40 disabled:cursor-not-allowed disabled:opacity-50 ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex size-8 items-center justify-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/40 disabled:cursor-not-allowed disabled:opacity-50 ${TONE_CLASSES[tone]} ${className}`}
       {...rest}
     >
       <Icon name={icon} className="size-4" />

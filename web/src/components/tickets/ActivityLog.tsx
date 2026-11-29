@@ -10,8 +10,8 @@ export function ActivityLog({ ticket }: { ticket: Ticket }) {
   return (
     <ol className="max-h-96 divide-y divide-line overflow-y-auto overscroll-contain">
       {events.map((event, index) => (
-        <li key={`${event.at}-${event.kind}-${index}`} className="px-4 py-3">
-          <p className="text-sm font-semibold text-ink">{event.summary}</p>
+        <li key={`${event.at}-${event.kind}-${index}`} className="border-l-0 px-4 py-3 even:bg-canvas">
+          <p className="text-sm font-extrabold text-ink">{event.summary}</p>
           <p className="text-xs text-ink-muted">
             {event.actor ? `${event.actor.name} · ${event.actor.department} · ` : ''}
             {formatDateTime(event.at)}

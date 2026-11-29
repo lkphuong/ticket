@@ -25,7 +25,7 @@ export function Avatar({ department, sizeClass = 'size-7', attachmentId }: Avata
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full ${sizeClass}`}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-ink ${sizeClass}`}
       style={badgeStyleFor(department)}
     >
       {attachmentId ? <AvatarPicture key={attachmentId} attachmentId={attachmentId} /> : <DepartmentGlyph />}

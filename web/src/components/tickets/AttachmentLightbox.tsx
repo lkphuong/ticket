@@ -28,7 +28,7 @@ export function AttachmentLightbox({ attachment, onClose, onDownload }: Attachme
       onClick={(event) => {
         if (event.target === dialogRef.current) onClose()
       }}
-      className="m-auto w-[min(92vw,64rem)] rounded-lg border border-line bg-surface p-0 text-ink backdrop:bg-black/60"
+      className="m-auto w-[min(92vw,64rem)] rounded-[12px] border border-line-strong bg-surface p-0 text-ink backdrop:bg-black/60"
     >
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={attachment.name}>

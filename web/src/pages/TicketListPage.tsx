@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Button } from '../components/ui/Button.tsx'
+import { useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { ErrorState } from '../components/ui/ErrorState.tsx'
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.tsx'
@@ -119,11 +118,6 @@ export function TicketListPage() {
       <PageHeader
         title="Yêu cầu hỗ trợ"
         description={LIST_DESCRIPTIONS[role]}
-        action={
-          <Link to="/tickets/new">
-            <Button>Tạo yêu cầu</Button>
-          </Link>
-        }
       />
       <div className="mb-4">
         <TicketFilters filters={filters} onChange={handleFiltersChange} onExportCsv={() => void handleExportCsv()} />
@@ -133,8 +127,8 @@ export function TicketListPage() {
       ) : loadError ? (
         <ErrorState title="Không tải được danh sách yêu cầu" description={loadError} onRetry={handleRetry} />
       ) : (
-        <section aria-label="Kết quả yêu cầu" className="rounded-lg border border-line bg-surface shadow-lift">
-          <div className="flex items-center justify-between border-b border-line px-4 py-2.5 text-xs text-ink-muted font-medium">
+        <section aria-label="Kết quả yêu cầu" className="manga-panel">
+          <div className="flex items-center justify-between rounded-t-[11px] border-b-[2.5px] border-ink bg-accent-100 px-4 py-2.5 text-xs font-semibold text-ink">
             <span>{pageMeta.total} yêu cầu phù hợp</span>
             {filters.due === 'overdue' && (
               <span className="font-semibold text-brick-700">Đang lọc danh sách quá hạn</span>

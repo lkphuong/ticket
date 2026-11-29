@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SakugaTextField } from '../sakuga/SakugaTextField.tsx'
 import { useMemberDirectory } from '../../state/useMemberDirectory.ts'
 import { PRIORITY_LABELS, STATUS_LABELS, TICKET_PRIORITIES } from '../../domain/ticket.ts'
 import type { Ticket, TicketPriority, Viewer } from '../../domain/ticket.ts'
@@ -15,6 +16,7 @@ import {
 } from '../../lib/ticketPermissions.ts'
 import { canTransition } from '../../domain/ticketTransitions.ts'
 import { Button } from '../ui/Button.tsx'
+import { SakugaRating } from '../sakuga/SakugaRating.tsx'
 import { CONTROL_CLASS } from '../ui/controlStyles.ts'
 import { DatePicker } from '../ui/DatePicker.tsx'
 import { Icon } from '../ui/Icon.tsx'
@@ -88,7 +90,7 @@ function ProgressSection({ ticket, onChangeStatus }: Pick<TicketActionsProps, 't
                 disabled={!isSelectable}
                 aria-current={isCurrent ? 'true' : undefined}
                 onClick={() => onChangeStatus(status)}
-                className={`flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/40 ${
+                className={`flex w-full items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/40 ${
                   isCurrent
                     ? 'border-accent-600 bg-accent-100 font-semibold text-ink'
                     : isSelectable
@@ -124,7 +126,7 @@ function PrioritySection({ ticket, onChangePriority }: { ticket: Ticket; onChang
         />
         <Button
           variant="secondary"
-          className="shrink-0 text-xs px-3 py-2"
+          className="shrink-0"
           disabled={priority === ticket.priority}
           onClick={() => onChangePriority(priority)}
         >
@@ -145,7 +147,7 @@ function DueDateSection({ ticket, onChangeDueDate }: { ticket: Ticket; onChangeD
         <DatePicker id="extend-due-date" value={date} onChange={setDate} className="flex-1" />
         <Button
           variant="secondary"
-          className="shrink-0 text-xs px-3 py-2"
+          className="shrink-0"
           disabled={!date || date === ticket.dueDate}
           onClick={() => onChangeDueDate(date)}
         >
@@ -162,42 +164,44 @@ function CancelSection({ onCancel }: { onCancel: (reason: string) => void }) {
 
   if (!isOpen) {
     return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        className="text-xs text-brick-700 hover:underline font-semibold self-start"
-      >
+      <Button variant="ghost" size="sm" className="self-start text-brick-700" onClick={() => setIsOpen(true)}>
         Hủy bỏ yêu cầu này
-      </button>
+      </Button>
     )
   }
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-md border border-brick-500/30 bg-brick-100/30 p-3">
+    <div className="flex flex-col gap-2.5 rounded-[10px] border border-brick-500/30 bg-brick-100/30 p-3">
       <p className="text-xs font-bold text-brick-700 uppercase">Xác nhận hủy yêu cầu</p>
-      <input
+      <SakugaTextField
+        label="Lý do hủy yêu cầu"
         type="text"
+        name="text-1"
         placeholder="Lý do hủy yêu cầu (bắt buộc)..."
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        className={CONTROL_CLASS}
+        onChange={setReason}
+        fallback={
+          <input
+            type="text"
+            placeholder="Lý do hủy yêu cầu (bắt buộc)..."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={CONTROL_CLASS}
+          />
+        }
       />
       <div className="flex items-center gap-2">
         <Button
           variant="danger"
-          className="text-xs px-3 py-1.5"
+          size="sm"
           disabled={!reason.trim()}
           onClick={() => onCancel(reason.trim())}
         >
           Xác nhận hủy
         </Button>
-        <button
-          type="button"
-          onClick={() => setIsOpen(false)}
-          className="text-xs text-ink-muted hover:underline"
-        >
+        <Button variant="ghost" size="sm" onClick={() => setIsOpen(false)}>
           Quay lại
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -209,13 +213,23 @@ function ReopenSection({ prompt, actionLabel, onReopen }: { prompt: string; acti
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-ink-muted">{prompt}</p>
-      <input
+      <SakugaTextField
+        label="Lý do làm lại"
         type="text"
-        aria-label="Lý do làm lại"
+        name="text-2"
         placeholder="Lý do (bắt buộc)..."
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        className={CONTROL_CLASS}
+        onChange={setReason}
+        fallback={
+          <input
+            type="text"
+            aria-label="Lý do làm lại"
+            placeholder="Lý do (bắt buộc)..."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={CONTROL_CLASS}
+          />
+        }
       />
       <Button variant="danger" disabled={!reason.trim()} onClick={() => onReopen(reason.trim())}>
         {actionLabel}
@@ -233,44 +247,60 @@ function ConfirmSection({
   const [feedback, setFeedback] = useState('')
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-moss-700/30 bg-moss-100/20 p-3">
+    <div className="flex flex-col gap-3 rounded-[10px] border border-moss-700/30 bg-moss-100/20 p-3">
       <fieldset className="flex flex-col gap-2">
         <legend className="text-xs font-bold text-ink uppercase tracking-wider">
           Nghiệm thu & Đánh giá kết quả
         </legend>
-        <div className="flex flex-wrap gap-1.5">
-          {RATING_VALUES.map((value) => (
-            <label
-              key={value}
-              className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-600 ${
-                rating === value
-                  ? 'border-accent-600 bg-accent-600 text-white shadow-sm'
-                  : 'border-line-strong bg-surface text-ink hover:bg-canvas'
-              }`}
-            >
-              <input
-                type="radio"
-                name="rating"
-                value={value}
-                checked={rating === value}
-                onChange={() => setRating(value)}
-                className="sr-only"
-              />
-              {value}
-            </label>
-          ))}
-        </div>
+        <SakugaRating
+          value={rating}
+          onChange={setRating}
+          fallback={
+            <div className="flex flex-wrap gap-1.5">
+              {RATING_VALUES.map((value) => (
+                <label
+                  key={value}
+                  className={`cursor-pointer rounded-[10px] border px-3 py-1.5 text-xs font-bold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-600 ${
+                    rating === value
+                      ? 'border-accent-600 bg-accent-600 text-white shadow-sm'
+                      : 'border-line-strong bg-surface text-ink hover:bg-canvas'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="rating"
+                    value={value}
+                    checked={rating === value}
+                    onChange={() => setRating(value)}
+                    className="sr-only"
+                  />
+                  {value}
+                </label>
+              ))}
+            </div>
+          }
+        />
         <p className="min-h-5 text-xs font-medium text-ink-muted">
           {rating ? RATING_LABELS[rating] : 'Chọn điểm từ 1 đến 5'}
         </p>
       </fieldset>
 
-      <input
+      <SakugaTextField
+        label="Ghi chú đánh giá thêm"
         type="text"
-        placeholder="Ghi chú đánh giá thêm (tùy chọn)..."
+        name="text-3"
+        placeholder="Ghi chú thêm (tùy chọn)"
         value={feedback}
-        onChange={(e) => setFeedback(e.target.value)}
-        className={CONTROL_CLASS}
+        onChange={setFeedback}
+        fallback={
+          <input
+            type="text"
+            placeholder="Ghi chú thêm (tùy chọn)"
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            className={CONTROL_CLASS}
+          />
+        }
       />
 
       <div className="flex flex-wrap gap-2 pt-1">
@@ -289,15 +319,25 @@ function ApproveSection({
   const [reason, setReason] = useState('')
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-ochre-500/30 bg-ochre-100/20 p-3">
+    <div className="flex flex-col gap-3 rounded-[10px] border border-ochre-500/30 bg-ochre-100/20 p-3">
       <p className="text-xs font-bold text-ink uppercase tracking-wider">Duyệt nghiệm thu của phòng bạn</p>
       <Button onClick={onApprove}>Duyệt nghiệm thu và đóng yêu cầu</Button>
-      <input
+      <SakugaTextField
+        label="Lý do từ chối duyệt"
         type="text"
+        name="text-4"
         placeholder="Lý do từ chối duyệt..."
         value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        className={CONTROL_CLASS}
+        onChange={setReason}
+        fallback={
+          <input
+            type="text"
+            placeholder="Lý do từ chối duyệt..."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className={CONTROL_CLASS}
+          />
+        }
       />
       <Button variant="danger" disabled={!reason.trim()} onClick={() => onRejectApproval(reason.trim())}>
         Từ chối duyệt

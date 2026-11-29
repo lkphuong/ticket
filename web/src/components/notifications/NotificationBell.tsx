@@ -125,7 +125,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
         aria-label={`Thông báo (${unreadCount} chưa đọc)`}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
-        className="relative inline-flex size-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:border-line-strong hover:text-ink focus:border-accent-600 focus:outline-none"
+        className="relative inline-flex size-8 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-white"
       >
         <Icon name="bell" className="size-4" />
         {unreadCount > 0 && (
@@ -136,7 +136,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-0 shadow-lift">
+        <div className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-line-strong bg-surface p-0 shadow-lift">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-ink uppercase tracking-wider">Thông báo</span>
@@ -162,7 +162,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
               <p className="text-xs text-ink-muted">Nhận thông báo tức thì khi có yêu cầu mới hoặc cập nhật trạng thái.</p>
               <Button
                 variant="secondary"
-                className="mt-2 w-full justify-center text-xs py-1"
+                size="sm" className="mt-2 w-full"
                 disabled={push.isBusy}
                 onClick={() => void push.enable()}
               >

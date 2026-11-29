@@ -31,6 +31,7 @@ export interface DirectoryMember {
   readonly departments: readonly string[]
   readonly role: 'staff' | 'head'
   readonly isDepartmentHead: boolean
+  readonly avatarAttachmentId?: string
 }
 
 export interface UserSessionProfile {

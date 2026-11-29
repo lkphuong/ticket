@@ -52,13 +52,13 @@ export function AvatarSettings() {
       <div className="flex items-center gap-4">
         <Avatar department={viewer.departments[0]} sizeClass="size-16" attachmentId={viewer.avatarAttachmentId} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" className="px-3 py-1.5 text-xs" disabled={isSaving} onClick={() => fileInputRef.current?.click()}>
+          <Button variant="secondary" size="sm" disabled={isSaving} onClick={() => fileInputRef.current?.click()}>
             {viewer.avatarAttachmentId ? 'Đổi ảnh' : 'Tải ảnh lên'}
           </Button>
           {viewer.avatarAttachmentId && (
             <Button
               variant="danger"
-              className="px-3 py-1.5 text-xs"
+              size="sm"
               disabled={isSaving}
               onClick={() => void saveAvatar(async () => null, 'Đã gỡ ảnh đại diện.')}
             >

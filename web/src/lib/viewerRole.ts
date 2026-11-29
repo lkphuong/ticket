@@ -7,12 +7,6 @@ export const ROLE_LABELS: Record<ViewerRole, string> = {
   head: 'Trưởng phòng',
 }
 
-// Visual indicator stripe on the header reflects the active role lens
-export const ROLE_STRIPE_CLASSES: Record<ViewerRole, string> = {
-  member: 'bg-blue-700',
-  head: 'bg-sea-700',
-}
-
 export function getViewerRole(viewer: Viewer): ViewerRole {
   return viewer.isDepartmentHead ? 'head' : 'member'
 }

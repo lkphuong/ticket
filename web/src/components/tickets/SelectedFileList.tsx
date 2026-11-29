@@ -36,7 +36,7 @@ export function SelectedFileList({ files, onRemove }: SelectedFileListProps) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2">
       {files.map(({ attachment }, index) => (
-        <li key={`${attachment.name}-${index}`} className="flex items-center gap-3 rounded-md border border-line bg-canvas p-2">
+        <li key={`${attachment.name}-${index}`} className="flex items-center gap-3 rounded-[10px] border border-line bg-canvas p-2">
           {previewUrls[index] ? (
             <img src={previewUrls[index]} alt={`Xem trước ${attachment.name}`} className="size-12 shrink-0 rounded border border-line object-cover" />
           ) : (

@@ -13,7 +13,7 @@ export function FileInput({ id, selectedCount, onChange }: FileInputProps) {
       <input id={id} type="file" multiple onChange={onChange} className="peer sr-only" />
       <label
         htmlFor={id}
-        className="cursor-pointer rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-canvas peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600"
+        className="cursor-pointer rounded-[12px] border-2 border-ink bg-surface px-3 py-1.5 text-sm font-bold text-ink hover:bg-accent-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-600"
       >
         Chọn tệp
       </label>

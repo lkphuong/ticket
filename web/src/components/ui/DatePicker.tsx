@@ -34,7 +34,7 @@ interface DatePickerProps {
 }
 
 const NAV_BUTTON_CLASS =
-  'rounded-md px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-ash-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
+  'rounded-[10px] px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-ash-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
 
 export function DatePicker({
   id,
@@ -125,7 +125,7 @@ export function DatePicker({
         <div
           role="dialog"
           aria-label="Chọn ngày"
-          className="absolute left-0 z-20 mt-1 w-72 rounded-md border border-line-strong bg-surface p-3 shadow-lg"
+          className="absolute left-0 z-20 mt-1 w-72 rounded-[12px] border border-line-strong bg-surface p-3 shadow-lg"
         >
           <div className="mb-2 flex items-center justify-between">
             <button type="button" className={NAV_BUTTON_CLASS} onClick={() => setFocusedIso(addMonths(focusedIso, -1))}>
@@ -162,7 +162,7 @@ export function DatePicker({
                   aria-current={isToday ? 'date' : undefined}
                   aria-label={formatDisplayDate(cell.iso)}
                   onClick={() => pick(cell.iso)}
-                  className={`rounded-md py-1.5 text-center text-sm disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent ${tone}`}
+                  className={`rounded-[10px] py-1.5 text-center text-sm disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent ${tone}`}
                 >
                   {cell.day}
                 </button>

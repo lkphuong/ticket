@@ -1,13 +1,18 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { belongsToDepartment, isActiveTicket, isTicketOverdue } from '../domain/ticket.ts'
 import { buildDashboardKpis } from '../lib/dashboardSummary.ts'
+import { describePeriod, filterTicketsByPeriod, listTicketYears } from '../lib/dashboardPeriod.ts'
+import { parseDashboardFilters, serializeDashboardFilters } from '../lib/dashboardFilters.ts'
+import type { DashboardFilterState } from '../lib/dashboardFilters.ts'
+import { scopeViewerToDepartment, summarizeDepartments } from '../lib/departmentSummary.ts'
 import { buildInbox } from '../lib/ticketInbox.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
-import { Button } from '../components/ui/Button.tsx'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { PageHeader } from '../components/ui/PageHeader.tsx'
 import { Panel } from '../components/ui/Panel.tsx'
+import { Button } from '../components/ui/Button.tsx'
+import { DashboardFilters } from '../components/tickets/DashboardFilters.tsx'
 import { KpiCard } from '../components/tickets/KpiCard.tsx'
 import { StatusBreakdown } from '../components/tickets/StatusBreakdown.tsx'
 import { TicketListPanel } from '../components/tickets/TicketListPanel.tsx'
@@ -20,10 +25,29 @@ const ROLE_DESCRIPTIONS = {
 } as const
 
 export function DashboardPage() {
-  const { tickets: visibleTickets, viewer } = useTickets()
+  const { tickets: visibleTickets, viewer: accountViewer } = useTickets()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [now] = useState(() => new Date())
+  const filters = useMemo(() => parseDashboardFilters(searchParams), [searchParams])
+  const period = useMemo(() => ({ year: filters.year, month: filters.month }), [filters.year, filters.month])
+  const years = useMemo(() => listTicketYears(visibleTickets, now), [visibleTickets, now])
+  // Every figure on the page follows the chosen filters, so the viewer and the tickets are narrowed once here
+  const viewer = useMemo(() => scopeViewerToDepartment(accountViewer, filters.department), [accountViewer, filters.department])
+  const tickets = useMemo(() => filterTicketsByPeriod(visibleTickets, period), [visibleTickets, period])
   const role = getViewerRole(viewer)
-  const tickets = visibleTickets
+
+  function handleFiltersChange(change: Partial<DashboardFilterState>) {
+    setSearchParams(serializeDashboardFilters({ ...filters, ...change }), { replace: true })
+  }
+
+  function handleFiltersReset() {
+    setSearchParams(new URLSearchParams(), { replace: true })
+  }
+
+  const scopeParts = [
+    viewer.departments.length === 1 && accountViewer.departments.length > 1 ? viewer.departments[0] : '',
+    describePeriod(period),
+  ].filter(Boolean)
   const inbox = buildInbox(tickets, viewer)
   const activeTickets = tickets.filter(isActiveTicket)
   const departmentQueue = tickets.filter((ticket) => isActiveTicket(ticket) && belongsToDepartment(viewer, ticket.toDepartment))
@@ -43,7 +67,7 @@ export function DashboardPage() {
       ) : (
         inbox.map((group) => (
           <div key={group.reason} className="border-b border-line last:border-b-0">
-            <h3 className="bg-mine-100 px-4 py-1.5 text-xs font-bold text-mine-800">
+            <h3 className="bg-ink px-4 py-1.5 font-sans text-sm font-extrabold tracking-wide text-pop">
               {group.label} ({group.tickets.length})
             </h3>
             <ul className="divide-y divide-line">
@@ -59,7 +83,7 @@ export function DashboardPage() {
 
   const queuePanel = (
     <TicketListPanel
-      title={`Hàng đợi ${viewer.departments.join(', ')}`}
+      title={`Hàng đợi ${summarizeDepartments(viewer.departments)}`}
       emptyTitle="Hàng đợi phòng ban đang trống"
       emptyDescription="Phòng bạn hiện không có yêu cầu nào chưa xử lý."
       tickets={departmentQueue}
@@ -96,25 +120,32 @@ export function DashboardPage() {
         title="Tổng quan"
         description={ROLE_DESCRIPTIONS[role]}
         action={
-          <Link to="/tickets/new">
-            <Button>Tạo yêu cầu</Button>
-          </Link>
+          <DashboardFilters filters={filters} departments={accountViewer.departments} years={years} onChange={handleFiltersChange} />
         }
       />
 
-      <dl className={`mb-6 grid gap-3 ${kpis.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
-        {kpis.map((kpi) => (
-          <KpiCard key={kpi.key} kpi={kpi} />
+      {scopeParts.length > 0 && (
+        <p className="mb-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-muted">
+          <span>Đang xem: {scopeParts.join(', ')}</span>
+          <Button variant="ghost" size="sm" onClick={handleFiltersReset}>
+            Đặt lại bộ lọc
+          </Button>
+        </p>
+      )}
+
+      <dl className="mb-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {kpis.map((kpi, index) => (
+          <KpiCard key={kpi.key} kpi={kpi} featured={index === 0 && kpis.length === 3} />
         ))}
       </dl>
 
       {role === 'head' && (
-        <div className="mb-6">
-          <StatusBreakdown title={`Phân bổ yêu cầu của ${viewer.departments.join(', ')}`} tickets={departmentTickets} />
+        <div className="mb-10">
+          <StatusBreakdown title={`Phân bổ yêu cầu ${summarizeDepartments(viewer.departments)}`} tickets={departmentTickets} />
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         {role === 'member' && (
           <>
             {inboxPanel}
@@ -124,7 +155,7 @@ export function DashboardPage() {
         {role === 'head' && (
           <>
             {inboxPanel}
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-8">
               {queuePanel}
               {overduePanel}
             </div>

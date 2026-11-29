@@ -12,16 +12,20 @@ import type { NewTicketErrors } from '../lib/validateNewTicket.ts'
 import { ENTERPRISE_TEMPLATES } from '../lib/ticketTemplates.ts'
 import type { TicketTemplate } from '../lib/ticketTemplates.ts'
 import { useToast } from '../lib/toastContext.ts'
+import { SakugaTextArea } from '../components/sakuga/SakugaTextArea.tsx'
 import { Button } from '../components/ui/Button.tsx'
+import { SakugaSubmitButton } from '../components/sakuga/SakugaSubmitButton.tsx'
 import { CONTROL_CLASS } from '../components/ui/controlStyles.ts'
 import { DatePicker } from '../components/ui/DatePicker.tsx'
-import { DepartmentTile } from '../components/ui/DepartmentTile.tsx'
+import { DepartmentTile } from '../components/ui/DepartmentLabel.tsx'
 import { FileInput } from '../components/ui/FileInput.tsx'
+import { SakugaTextField } from '../components/sakuga/SakugaTextField.tsx'
 import { FormField } from '../components/ui/FormField.tsx'
 import { SelectedFileList } from '../components/tickets/SelectedFileList.tsx'
 import { PageHeader } from '../components/ui/PageHeader.tsx'
 import { Select } from '../components/ui/Select.tsx'
 import { toIsoDate } from '../lib/calendar.ts'
+import { summarizeDepartments } from '../lib/departmentSummary.ts'
 import { useDepartmentDirectory } from '../state/useDepartmentDirectory.ts'
 import { useTickets } from '../state/useTickets.ts'
 
@@ -138,28 +142,25 @@ export function NewTicketPage() {
     input.toDepartment !== '' && input.fromDepartment !== '' && belongsToDepartment(viewer, input.toDepartment)
 
   return (
-    <>
+    <div className="mx-auto w-full max-w-2xl">
       <PageHeader
+        centered
         title="Tạo yêu cầu hỗ trợ"
-        description={`Khởi tạo yêu cầu từ phòng ${input.fromDepartment || viewer.departments.join(', ')} gửi đến phòng ban nghiệp vụ tương ứng. Trưởng phòng nhận sẽ tiếp nhận và điều phối chuyên viên xử lý.`}
+        description={`Khởi tạo yêu cầu từ phòng ${input.fromDepartment || summarizeDepartments(viewer.departments)} gửi đến phòng ban nghiệp vụ tương ứng. Trưởng phòng nhận sẽ tiếp nhận và điều phối chuyên viên xử lý.`}
       />
 
-      <section aria-labelledby="templates-heading" className="mb-6 rounded-lg border border-line bg-surface p-4 shadow-lift">
+      <section aria-labelledby="templates-heading" className="manga-panel mb-6 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
           <div>
-            <h2 id="templates-heading" className="text-xs font-bold text-ink uppercase tracking-wider">
+            <h2 id="templates-heading" className="font-display text-xl text-ink">
               Mẫu yêu cầu doanh nghiệp thường gặp
             </h2>
             <p className="text-xs text-ink-muted">Bấm chọn để tự động điền các thông tin chuẩn hoá theo quy trình:</p>
           </div>
           {selectedTemplateId && (
-            <button
-              type="button"
-              onClick={clearTemplate}
-              className="text-xs font-semibold text-accent-700 underline-offset-2 hover:underline"
-            >
+            <Button variant="ghost" size="sm" onClick={clearTemplate}>
               Làm trống biểu mẫu
-            </button>
+            </Button>
           )}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -170,7 +171,7 @@ export function NewTicketPage() {
                 key={tmpl.id}
                 type="button"
                 onClick={() => applyTemplate(tmpl)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`rounded-[10px] border px-3 py-1.5 text-xs font-semibold transition-all ${
                   isSelected
                     ? 'border-accent-600 bg-accent-100 text-accent-800'
                     : 'border-line-strong bg-canvas text-ink hover:border-accent-600 hover:bg-surface'
@@ -183,17 +184,27 @@ export function NewTicketPage() {
         </div>
       </section>
 
-      <form onSubmit={handleSubmit} noValidate className="max-w-2xl rounded-lg border border-line bg-surface shadow-lift">
+      <form onSubmit={handleSubmit} noValidate className="manga-panel">
         <div className="flex flex-col gap-5 px-4 py-5 md:px-6">
-          <FormField id="title" label="Tiêu đề yêu cầu" error={errors.title}>
-            <input
-              id="title"
-              value={input.title}
-              onChange={(event) => update('title', event.target.value)}
-              aria-invalid={Boolean(errors.title)}
-              aria-describedby={errors.title ? 'title-error' : undefined}
+          <FormField id="title" label="Tiêu đề yêu cầu" help="Tóm tắt ngắn gọn việc cần hỗ trợ." error={errors.title}>
+            <SakugaTextField
+              label="Tiêu đề yêu cầu"
+              type="text"
+              name="title"
               placeholder="Ví dụ: Cấp tài khoản email và quyền VPN cho nhân sự mới"
-              className={CONTROL_CLASS}
+              value={input.title}
+              onChange={(value) => update('title', value)}
+              fallback={
+                <input
+                  id="title"
+                  value={input.title}
+                  onChange={(event) => update('title', event.target.value)}
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={errors.title ? 'title-error' : undefined}
+                  placeholder="Ví dụ: Cấp tài khoản email và quyền VPN cho nhân sự mới"
+                  className={CONTROL_CLASS}
+                />
+              }
             />
           </FormField>
 
@@ -245,14 +256,13 @@ export function NewTicketPage() {
             hint="Nêu rõ phạm vi công việc cần phòng ban tiếp nhận phối hợp giải quyết."
             error={errors.description}
           >
-            <textarea
+            <SakugaTextArea
               id="description"
               rows={5}
               value={input.description}
               onChange={(event) => update('description', event.target.value)}
               aria-invalid={Boolean(errors.description)}
               aria-describedby={errors.description ? 'description-error' : undefined}
-              className={CONTROL_CLASS}
             />
           </FormField>
 
@@ -262,14 +272,13 @@ export function NewTicketPage() {
             hint="Lý do cần thực hiện yêu cầu này và công việc hoặc dự án liên quan."
             error={errors.purpose}
           >
-            <textarea
+            <SakugaTextArea
               id="purpose"
               rows={2}
               value={input.purpose}
               onChange={(event) => update('purpose', event.target.value)}
               aria-invalid={Boolean(errors.purpose)}
               aria-describedby={errors.purpose ? 'purpose-error' : undefined}
-              className={CONTROL_CLASS}
             />
           </FormField>
 
@@ -279,14 +288,13 @@ export function NewTicketPage() {
             hint="Sản phẩm, tài liệu hoặc kết quả cụ thể khi hoàn tất yêu cầu."
             error={errors.expectedResult}
           >
-            <textarea
+            <SakugaTextArea
               id="expectedResult"
               rows={2}
               value={input.expectedResult}
               onChange={(event) => update('expectedResult', event.target.value)}
               aria-invalid={Boolean(errors.expectedResult)}
               aria-describedby={errors.expectedResult ? 'expectedResult-error' : undefined}
-              className={CONTROL_CLASS}
             />
           </FormField>
 
@@ -322,11 +330,11 @@ export function NewTicketPage() {
           <Button variant="secondary" onClick={() => navigate(-1)}>
             Hủy bỏ
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
+          <SakugaSubmitButton disabled={isSubmitting}>
             {isSubmitting ? 'Đang gửi...' : 'Gửi yêu cầu'}
-          </Button>
+          </SakugaSubmitButton>
         </div>
       </form>
-    </>
+    </div>
   )
 }

@@ -38,4 +38,14 @@ describe('GET /api/members/directory', () => {
     const usernames = res.body.members.map((member: { username: string }) => member.username)
     expect(usernames).not.toContain('thuha')
   })
+
+  it('should_include_the_profile_picture_id_when_member_has_one', async () => {
+    const { app, store, token } = await setupDirectory()
+    const target = await store.members.findByUsername('thuha')
+    await store.members.save({ ...target!, avatarAttachmentId: '202611_avatar' })
+
+    const res = await request(app).get('/api/members/directory').set('Authorization', `Bearer ${token}`)
+    const entry = res.body.members.find((member: { username: string }) => member.username === 'thuha')
+    expect(entry.avatarAttachmentId).toBe('202611_avatar')
+  })
 })

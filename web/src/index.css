@@ -1,49 +1,67 @@
 @import 'tailwindcss';
-@import '@fontsource/be-vietnam-pro/400.css';
-@import '@fontsource/be-vietnam-pro/500.css';
-@import '@fontsource/be-vietnam-pro/600.css';
-@import '@fontsource/be-vietnam-pro/700.css';
+@import '@fontsource/m-plus-rounded-1c/latin-400.css';
+@import '@fontsource/m-plus-rounded-1c/latin-ext-400.css';
+@import '@fontsource/m-plus-rounded-1c/vietnamese-400.css';
+@import '@fontsource/m-plus-rounded-1c/latin-500.css';
+@import '@fontsource/m-plus-rounded-1c/latin-ext-500.css';
+@import '@fontsource/m-plus-rounded-1c/vietnamese-500.css';
+@import '@fontsource/m-plus-rounded-1c/latin-700.css';
+@import '@fontsource/m-plus-rounded-1c/latin-ext-700.css';
+@import '@fontsource/m-plus-rounded-1c/vietnamese-700.css';
+@import '@fontsource/m-plus-rounded-1c/latin-800.css';
+@import '@fontsource/m-plus-rounded-1c/latin-ext-800.css';
+@import '@fontsource/m-plus-rounded-1c/vietnamese-800.css';
+@import '@fontsource/anton/latin-400.css';
+@import '@fontsource/anton/latin-ext-400.css';
+@import '@fontsource/anton/vietnamese-400.css';
 
 @theme {
-  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'M PLUS Rounded 1c', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Anton', 'M PLUS Rounded 1c', ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: #f3f5f8;
+  --color-canvas: #f3f0ec;
   --color-surface: #ffffff;
-  --color-ink: #16202e;
-  --color-ink-muted: #556073;
-  --color-line: #e2e7ee;
-  --color-line-strong: #c3ccd8;
+  --color-ink: #1f1715;
+  --color-ink-muted: #6b5f5a;
+  --color-line: #e2dbd3;
+  --color-line-strong: #c9bdb2;
 
-  --color-accent-100: #fde6dc;
-  --color-accent-600: #d4501a;
-  --color-accent-700: #b04014;
-  --color-accent-800: #8a3210;
+  --color-accent-100: #fbe6e0;
+  --color-accent-600: #b5301c;
+  --color-accent-700: #8f2314;
+  --color-accent-800: #5e170d;
 
-  --color-blue-100: #dbe8fb;
-  --color-blue-700: #1d4ea0;
+  --color-blue-100: #e0ecff;
+  --color-blue-700: #34407a;
 
-  --color-sea-100: #d2ece8;
+  --color-sea-100: #def4ee;
   --color-sea-700: #0b6b63;
 
-  --color-ochre-100: #f6e2b0;
-  --color-ochre-500: #d19a14;
-  --color-ochre-800: #6a4600;
+  --color-ochre-100: #fbecc4;
+  --color-ochre-500: #d9a441;
+  --color-ochre-800: #6f4d0a;
 
-  --color-brick-100: #fbd9de;
-  --color-brick-500: #c0173a;
-  --color-brick-700: #8f1030;
+  --color-brick-100: #fde3ea;
+  --color-brick-500: #c21b4d;
+  --color-brick-700: #9a1239;
 
-  --color-moss-100: #d3ead9;
+  --color-moss-100: #e3f4e8;
   --color-moss-700: #1f6b3f;
 
-  --color-mine-100: #e6dcf4;
-  --color-mine-600: #6a3fa3;
-  --color-mine-800: #4a2a78;
+  --color-mine-100: #e8e9fb;
+  --color-mine-600: #4a50b8;
+  --color-mine-800: #2c3180;
 
-  --color-ash-200: #e6e9ee;
-  --color-ash-700: #475163;
+  --color-ash-200: #e8e2db;
+  --color-ash-700: #51443f;
 
-  --shadow-lift: 0 1px 2px rgb(22 32 46 / 0.06);
+  --color-nav: #1f1715;
+
+  --color-pop: #d9a441;
+  --color-spark: #d8402a;
+
+  --shadow-lift: 0 1px 2px rgb(31 23 21 / 0.08), 0 10px 28px -10px rgb(31 23 21 / 0.28);
+  --shadow-panel: 4px 5px 0 var(--color-pop);
 }
 
 /* Dark palette: surfaces drop, pale tints become deep tints, strong text hues lighten */
@@ -51,57 +69,62 @@
   :root[data-theme='dark'] {
     color-scheme: dark;
 
-    --color-canvas: #0f1520;
-    --color-surface: #182130;
-    --color-ink: #e8edf5;
-    --color-ink-muted: #9aa6b8;
-    --color-line: #2a3547;
-    --color-line-strong: #3d4b61;
+    --color-canvas: #151010;
+    --color-surface: #211918;
+    --color-ink: #f3ebe4;
+    --color-ink-muted: #b3a49b;
+    --color-line: #3a2d2a;
+    --color-line-strong: #574640;
 
-    --color-accent-100: #4a2415;
-    --color-accent-600: #e8622a;
-    --color-accent-700: #f08a5a;
-    --color-accent-800: #f7b496;
+    --color-accent-100: #4a1a12;
+    --color-accent-600: #ff7a5f;
+    --color-accent-700: #ffa592;
+    --color-accent-800: #ffd9d0;
 
-    --color-blue-100: #1b2f52;
-    --color-blue-700: #8db4f0;
+    --color-blue-100: #162f63;
+    --color-blue-700: #8fb4ff;
 
-    --color-sea-100: #123a38;
-    --color-sea-700: #5cc4b9;
+    --color-sea-100: #1c3329;
+    --color-sea-700: #4bce97;
 
-    --color-ochre-100: #46350c;
-    --color-ochre-500: #d9a62a;
-    --color-ochre-800: #f0cd78;
+    --color-ochre-100: #3d2e00;
+    --color-ochre-500: #f5cd47;
+    --color-ochre-800: #f5cd47;
 
-    --color-brick-100: #4a1620;
-    --color-brick-500: #e0476a;
-    --color-brick-700: #f08fa5;
+    --color-brick-100: #42221f;
+    --color-brick-500: #f87168;
+    --color-brick-700: #fd9891;
 
-    --color-moss-100: #173a26;
-    --color-moss-700: #6fcb93;
+    --color-moss-100: #1c3329;
+    --color-moss-700: #4bce97;
 
-    --color-mine-100: #2e2147;
-    --color-mine-600: #8a63c9;
-    --color-mine-800: #cbb2f0;
+    --color-mine-100: #2a2c5e;
+    --color-mine-600: #9ba2ff;
+    --color-mine-800: #dcdfff;
 
-    --color-ash-200: #263143;
-    --color-ash-700: #b3bdcc;
+    --color-ash-200: #3a2d2a;
+    --color-ash-700: #cdbfb6;
 
-    --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4);
+    --color-nav: #0d0908;
+
+    --color-pop: #8a6a24;
+    --color-spark: #ff8f78;
+
+    --shadow-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px -10px rgb(0 0 0 / 0.7);
   }
 
   :root[data-theme='dark'] .select-control {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%239aa6b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23b3a49b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 
   :root[data-theme='dark'] .select-control:focus {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23e8622a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23ff7a5f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
 }
 
-/* Larger base size: every rem-based utility scales with it */
+/* Manga look: thick ink outlines, hard offset shadows, screentone dots and speed lines */
 html {
-  font-size: 125%;
+  font-size: 100%;
 }
 
 body {
@@ -117,8 +140,8 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent-600);
-  outline-offset: 2px;
+  outline: 2.5px solid var(--color-spark);
+  outline-offset: 3px;
 }
 
 * {
@@ -128,14 +151,14 @@ body {
 /* Chevron for the custom select and date picker triggers */
 .select-control {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23556073' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%236b5f5a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 0.75rem 0.5rem;
 }
 
 .select-control:focus {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23d4501a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23b5301c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .select-control:disabled {
@@ -160,4 +183,178 @@ body {
     background-color: #ffffff;
     color: #000000;
   }
+}
+
+/* The sign-in sheet stays a lit light sheet on the lacquer ground in either theme */
+.auth-sheet {
+  color-scheme: light;
+  --color-surface: #ffffff;
+  --color-ink: #1f1715;
+  --color-ink-muted: #6b5f5a;
+  --color-line: #e2dbd3;
+  --color-line-strong: #c9bdb2;
+  --color-accent-100: #fbe6e0;
+  --color-accent-600: #b5301c;
+  --color-accent-700: #8f2314;
+  --color-brick-500: #c21b4d;
+  --color-brick-700: #9a1239;
+  --color-pop: #d9a441;
+  --color-spark: #d8402a;
+  --color-ash-200: #e8e2db;
+}
+
+/* Halftone screentone: ink dots that fade toward one corner */
+.tone-dots {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-ink) 14%, transparent) 1.2px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+
+.tone-dots-fade {
+  mask-image: linear-gradient(135deg, #000 0%, transparent 70%);
+}
+
+/* Burst of lines radiating from the centre of the box, like a manga focus effect */
+.speed-lines {
+  background-image: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    color-mix(in srgb, var(--color-ink) 10%, transparent) 0deg 1.5deg,
+    transparent 1.5deg 7deg
+  );
+}
+
+/* Panel frame: thick outline with a hard gold offset shadow */
+.manga-panel {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 14px;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+}
+
+/* Chapter title banner: skewed cinnabar slab with display lettering */
+.chapter-title {
+  display: inline-block;
+  transform: skewX(-6deg);
+  border: 2.5px solid var(--color-ink);
+  border-radius: 6px;
+  background-color: var(--color-accent-600);
+  padding: 0.15rem 0.9rem 0.05rem;
+  box-shadow: 4px 4px 0 var(--color-ink);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+}
+
+.chapter-title > span {
+  display: inline-block;
+  transform: skewX(6deg);
+}
+
+:root[data-theme='dark'] .chapter-title {
+  color: #1f1715;
+  box-shadow: 4px 4px 0 var(--color-pop);
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+
+/* Sidebar ground: lacquer black with a faint gold halftone */
+.tone-dots-side {
+  background-image: radial-gradient(circle, rgb(217 164 65 / 0.12) 1.2px, transparent 1.6px);
+  background-size: 10px 10px;
+}
+
+/* Halftone that fades out toward the bottom-left of a card */
+.tone-dots-corner {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-ink) 16%, transparent) 1.2px, transparent 1.6px);
+  background-size: 9px 9px;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.tone-dots-corner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(45deg, var(--color-surface) 35%, transparent 85%);
+  pointer-events: none;
+}
+
+.tone-dots-corner > * {
+  position: relative;
+}
+
+/* Soft radiating lines behind the page title */
+.speed-lines-header::before {
+  content: '';
+  position: absolute;
+  inset: -1.5rem -1rem -0.5rem -1rem;
+  z-index: -1;
+  background-image: repeating-conic-gradient(
+    from 0deg at 8% 50%,
+    color-mix(in srgb, var(--color-ink) 9%, transparent) 0deg 1.2deg,
+    transparent 1.2deg 6deg
+  );
+  mask-image: linear-gradient(90deg, #000, transparent 70%);
+  -webkit-mask-image: linear-gradient(90deg, #000, transparent 70%);
+}
+
+/* Speech bubble: inked balloon with a tail pointing at the avatar */
+.speech-bubble {
+  position: relative;
+  border: 2.5px solid var(--color-ink);
+  border-radius: 16px;
+  background-color: var(--color-surface);
+}
+
+.speech-bubble::before,
+.speech-bubble::after {
+  content: '';
+  position: absolute;
+  top: 14px;
+  border: 8px solid transparent;
+}
+
+.speech-bubble::before {
+  right: 100%;
+  border-right-color: var(--color-ink);
+  margin-right: -0.5px;
+}
+
+.speech-bubble::after {
+  right: 100%;
+  margin-right: -4px;
+  border-right-color: var(--color-surface);
+}
+
+/* Login cover: cinnabar glow with cream speed lines fanning out from the centre */
+.auth-speed-lines {
+  background-image:
+    radial-gradient(circle at 50% 42%, rgb(216 64 42 / 0.55), transparent 55%),
+    repeating-conic-gradient(from 0deg at 50% 42%, rgb(243 233 216 / 0.13) 0deg 1.4deg, transparent 1.4deg 6.5deg);
+}
+
+.auth-halftone {
+  background-image: radial-gradient(circle, rgb(217 164 65 / 0.22) 1.3px, transparent 1.8px);
+  background-size: 11px 11px;
+  mask-image: linear-gradient(0deg, #000, transparent 55%);
+  -webkit-mask-image: linear-gradient(0deg, #000, transparent 55%);
+}
+
+.auth-logo {
+  color: #f3e9d8;
+  letter-spacing: 0.05em;
+  transform: rotate(-3deg);
+  text-shadow:
+    4px 4px 0 #d8402a,
+    -2px -2px 0 #1f1715,
+    2px -2px 0 #1f1715,
+    -2px 2px 0 #1f1715,
+    2px 2px 0 #1f1715;
+  -webkit-text-stroke: 2px #1f1715;
+  paint-order: stroke fill;
 }

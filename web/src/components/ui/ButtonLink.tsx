@@ -1,0 +1,21 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { buildButtonClassName } from './buttonStyles.ts'
+import type { ButtonSize, ButtonVariant } from './buttonStyles.ts'
+
+interface ButtonLinkProps {
+  to: string
+  variant?: ButtonVariant
+  size?: ButtonSize
+  className?: string
+  children: ReactNode
+}
+
+// Navigation that looks like a Button; a real link so it keeps link semantics, middle-click and open-in-new-tab
+export function ButtonLink({ to, variant = 'secondary', size = 'md', className = '', children }: ButtonLinkProps) {
+  return (
+    <Link to={to} className={buildButtonClassName(variant, size, className)}>
+      {children}
+    </Link>
+  )
+}

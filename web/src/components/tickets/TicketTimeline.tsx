@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import type { Ticket } from '../../domain/ticket.ts'
 import { formatDateTime } from '../../lib/formatDate.ts'
 import { buildTicketTimeline } from '../../lib/ticketTimeline.ts'
 import type { TimelineStepState } from '../../lib/ticketTimeline.ts'
+import { Button } from '../ui/Button.tsx'
+import { COLLAPSED_TIMELINE_STEPS, collapseTimeline } from '../../lib/timelineWindow.ts'
 import { STATUS_MARK_CLASSES } from './ticketStyles.ts'
 
 const UPCOMING_MARK_CLASS = 'border-2 border-line-strong bg-surface'
@@ -19,9 +22,14 @@ const STATE_TEXT: Record<TimelineStepState, string> = {
 }
 
 export function TicketTimeline({ ticket }: { ticket: Ticket }) {
-  const steps = buildTicketTimeline(ticket)
+  const [expanded, setExpanded] = useState(false)
+  const allSteps = buildTicketTimeline(ticket)
+  const steps = expanded ? allSteps : collapseTimeline(allSteps)
+  const hiddenCount = allSteps.length - steps.length
+  const canToggle = allSteps.length > COLLAPSED_TIMELINE_STEPS
 
   return (
+    <>
     <ol className="px-4 py-4">
       {steps.map((step, index) => {
         const isLast = index === steps.length - 1
@@ -47,5 +55,13 @@ export function TicketTimeline({ ticket }: { ticket: Ticket }) {
         )
       })}
     </ol>
+    {canToggle && (
+      <div className="border-t border-line px-4 py-2">
+        <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
+          {expanded ? 'Thu gọn' : `Xem tất cả (${hiddenCount} mốc ẩn)`}
+        </Button>
+      </div>
+    )}
+    </>
   )
 }

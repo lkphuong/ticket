@@ -1,0 +1,205 @@
+:root {
+  --sk-soft: var(--color-pop);
+  --sk-pri: var(--color-accent-600);
+  --sk-acc: var(--color-spark);
+  --sk-dim: var(--color-ink-muted);
+  --sk-track: var(--color-line-strong);
+  --sk-on-pri: #fff;
+}
+
+.sakuga-submit,
+.sakuga-action:not([variant='secondary']) {
+  --sk-card: var(--color-accent-600);
+  --sk-ink: #ffffff;
+  --sk-btn-line: #1f1715;
+  --sk-btn-sh: 3px 4px 0 var(--color-pop);
+  --sk-r: 12px;
+  --sk-bw: 3px;
+}
+
+.sakuga-action-danger {
+  --sk-card: var(--color-brick-500);
+}
+
+.sakuga-submit::part(button),
+.sakuga-action::part(button) {
+  font-style: normal;
+  letter-spacing: .01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 2.5rem;
+  padding: .4rem 1.1rem;
+  font: 800 0.9375rem/1.2 var(--font-sans);
+  letter-spacing: .05em;
+}
+
+.sakuga-action-sm::part(button) {
+  min-height: 2rem;
+  padding: .25rem .8rem;
+  font-size: .9375rem;
+}
+
+.sakuga-rating {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  --sk-pri: var(--color-accent-600);
+  --sk-acc: var(--color-accent-600);
+  display: block;
+  width: 100%;
+  max-width: 13.75rem;
+}
+
+.sakuga-rating::part(stars) {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.sakuga-rating::part(star) {
+  width: 100%;
+}
+
+.sakuga-tabs {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sakuga-field {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  --sk-input-width: 100%;
+  --sk-bw: 3px;
+  --sk-r: 12px;
+  --sk-sh: 3px 4px 0 var(--color-pop);
+  display: block;
+  width: 100%;
+  color: var(--color-ink);
+}
+
+.sakuga-field::part(input) {
+  box-sizing: border-box;
+  padding: .7rem 1rem;
+  color: var(--color-ink);
+  font: 600 .9375rem/1.4 var(--font-sans);
+  transition: border-color .15s, box-shadow .2s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+.sakuga-field::part(input):hover {
+  border-color: var(--color-accent-700);
+}
+
+.sakuga-field::part(input):focus {
+  border-color: var(--color-accent-600);
+  box-shadow: 5px 6px 0 var(--color-pop), 0 0 0 4px color-mix(in srgb, var(--color-accent-600) 18%, transparent);
+}
+
+.sakuga-field::part(input):-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink);
+  box-shadow: 0 0 0 100px var(--color-surface) inset;
+}
+
+.sakuga-submit-block {
+  display: block;
+  width: 100%;
+}
+
+.sakuga-submit-block::part(button) {
+  width: 100%;
+}
+
+.sakuga-hint {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  margin-top: 0;
+}
+
+.sakuga-hint::part(button) {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: .75rem;
+}
+
+.sakuga-toast {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+}
+
+.sakuga-action {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  display: inline-block;
+}
+
+
+.sakuga-action-danger {
+  --sk-pri: var(--color-brick-500);
+}
+
+.sakuga-toggle {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  margin: 1.5rem .5rem .75rem;
+}
+
+.sakuga-textarea {
+  display: block;
+  width: 100%;
+  min-height: 3.5rem;
+  resize: vertical;
+  padding: .75rem 1rem;
+  border: 3px solid var(--color-ink);
+  border-radius: 15px;
+  background: var(--color-surface);
+  box-shadow: 5px 6px 0 var(--color-pop);
+  color: var(--color-ink);
+  font: 600 .9375rem/1.5 var(--font-sans);
+  caret-color: var(--color-accent-600);
+  outline: none;
+  transition: box-shadow .18s cubic-bezier(.34, 1.56, .64, 1), border-color .18s;
+}
+
+.sakuga-textarea::placeholder {
+  color: var(--color-ink-muted);
+  opacity: .7;
+}
+
+.sakuga-textarea:focus {
+  border-color: var(--color-accent-600);
+  box-shadow: 7px 8px 0 var(--color-spark);
+  animation: sakuga-textarea-pop .45s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+.sakuga-textarea[aria-invalid='true'] {
+  border-color: var(--color-brick-500);
+  box-shadow: 5px 6px 0 var(--color-brick-100);
+}
+
+.sakuga-textarea:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+@keyframes sakuga-textarea-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.015, .985); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sakuga-textarea:focus {
+    animation: none;
+  }
+}
+
+.sakuga-submit-block::part(button) {
+  min-height: 3.25rem;
+  font-size: 1.125rem;
+  font-weight: 800;
+}

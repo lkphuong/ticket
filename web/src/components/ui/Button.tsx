@@ -1,23 +1,47 @@
+import { createElement } from 'react'
 import type { ButtonHTMLAttributes } from 'react'
+import { useSakugaElement } from '../sakuga/useSakugaElement.ts'
+import '../sakuga/sakugaControls.css'
+import { buildButtonClassName } from './buttonStyles.ts'
+import type { ButtonSize, ButtonVariant } from './buttonStyles.ts'
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger'
-
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-accent-600 text-white hover:bg-accent-700',
-  secondary: 'border border-line-strong bg-surface text-ink hover:bg-canvas',
-  danger: 'border border-brick-500 bg-surface text-brick-700 hover:bg-brick-100',
-}
+const SAKUGA_TAG = 'sakuga-button'
+const loadSakugaButton = () => import('../../../vendor/sakuga-vfx/button.js')
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
+  size?: ButtonSize
 }
 
-export function Button({ variant = 'primary', className = '', type = 'button', ...rest }: ButtonProps) {
+// Plain actions use the animated Sakuga button; submit and ghost buttons stay native (Enter submission, flat text actions)
+export function Button({ variant = 'primary', size = 'md', className = '', type = 'button', disabled, onClick, children, ...rest }: ButtonProps) {
+  const sakugaReady = useSakugaElement(SAKUGA_TAG, loadSakugaButton)
+
+  if (sakugaReady && type === 'button' && variant !== 'ghost') {
+    const sakugaClass = `sakuga-action ${size === 'sm' ? 'sakuga-action-sm' : ''} ${variant === 'danger' ? 'sakuga-action-danger' : ''} ${className}`
+    return createElement(
+      SAKUGA_TAG,
+      {
+        variant: variant === 'primary' || variant === 'danger' ? undefined : 'secondary',
+        disabled: disabled || undefined,
+        className: sakugaClass,
+        title: rest.title,
+        'aria-label': rest['aria-label'],
+        onClick: disabled ? undefined : onClick,
+      },
+      children,
+    )
+  }
+
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${className}`}
+      disabled={disabled}
+      onClick={onClick}
+      className={buildButtonClassName(variant, size, className)}
       {...rest}
-    />
+    >
+      {children}
+    </button>
   )
 }

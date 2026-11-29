@@ -4,9 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient.ts";
 import { useToast } from "../../lib/toastContext.ts";
 import { useAuth } from "../../state/useAuth.ts";
-import { Button } from "../ui/Button.tsx";
 import { CONTROL_CLASS } from "../ui/controlStyles.ts";
 import { FormField } from "../ui/FormField.tsx";
+import { SakugaSubmitButton } from "../sakuga/SakugaSubmitButton.tsx";
+import { SakugaTextField } from "../sakuga/SakugaTextField.tsx";
 
 const ROLE_HOME_PATH = "/";
 const INVALID_CREDENTIALS_MESSAGE =
@@ -60,40 +61,60 @@ export function LoginForm() {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold text-ink">Đăng nhập</h2>
+        <h2 className="font-display text-3xl text-ink">Đăng nhập</h2>
         <p className="text-sm text-ink-muted">
           Dùng mã nhân viên và mật khẩu đã được cấp.
         </p>
       </div>
 
       <FormField id="sale-code" label="Mã nhân viên">
-        <input
-          id="sale-code"
+        <SakugaTextField
+          label="Mã nhân viên"
           type="text"
-          required
-          autoFocus
+          name="sale-code"
           autoComplete="username"
           value={saleCode}
-          onChange={(event) => setSaleCode(event.target.value)}
-          className={CONTROL_CLASS}
+          onChange={setSaleCode}
+          fallback={
+            <input
+              id="sale-code"
+              type="text"
+              required
+              autoFocus
+              autoComplete="username"
+              value={saleCode}
+              onChange={(event) => setSaleCode(event.target.value)}
+              className={CONTROL_CLASS}
+            />
+          }
         />
       </FormField>
 
       <FormField id="pin" label="Mật khẩu">
-        <input
-          id="pin"
+        <SakugaTextField
+          label="Mật khẩu"
           type="password"
-          required
+          name="pin"
           autoComplete="current-password"
           value={pin}
-          onChange={(event) => setPin(event.target.value)}
-          className={CONTROL_CLASS}
+          onChange={setPin}
+          fallback={
+            <input
+              id="pin"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={pin}
+              onChange={(event) => setPin(event.target.value)}
+              className={CONTROL_CLASS}
+            />
+          }
         />
       </FormField>
 
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
+      <SakugaSubmitButton fullWidth disabled={isSubmitting || saleCode.trim() === "" || pin === ""}>
         {isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}
-      </Button>
+      </SakugaSubmitButton>
 
       <p className="border-t border-line pt-3 text-center text-sm text-ink-muted">
         Quên mật khẩu hoặc chưa có tài khoản? Vui lòng liên hệ phòng Nhân sự.

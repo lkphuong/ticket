@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { SakugaTextField } from '../sakuga/SakugaTextField.tsx'
+import { SakugaTabs } from '../sakuga/SakugaTabs.tsx'
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -20,7 +22,7 @@ import type {
 import { Button } from '../ui/Button.tsx'
 import { CONTROL_CLASS } from '../ui/controlStyles.ts'
 import { DatePicker } from '../ui/DatePicker.tsx'
-import { DepartmentTile } from '../ui/DepartmentTile.tsx'
+import { DepartmentTile } from '../ui/DepartmentLabel.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Select } from '../ui/Select.tsx'
 
@@ -152,28 +154,36 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Phạm vi yêu cầu" className="flex flex-wrap gap-1">
-          {SCOPE_OPTIONS.map((option) => {
-            const selected = filters.scope === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => update('scope', option.value)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  selected ? 'bg-accent-600 text-white shadow-sm' : 'text-ink-muted hover:bg-ash-200'
-                }`}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <SakugaTabs
+          label="Phạm vi yêu cầu"
+          options={SCOPE_OPTIONS}
+          value={filters.scope}
+          onChange={(scope) => update('scope', scope as TicketFiltersState['scope'])}
+          fallback={
+            <div role="tablist" aria-label="Phạm vi yêu cầu" className="flex flex-wrap gap-5 border-b border-line">
+              {SCOPE_OPTIONS.map((option) => {
+                const selected = filters.scope === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => update('scope', option.value)}
+                    className={`-mb-px border-b-2 px-0.5 py-2 text-sm font-medium transition-colors ${
+                      selected ? 'border-accent-600 text-accent-700' : 'border-transparent text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          }
+        />
         {onExportCsv && (
-          <Button variant="secondary" className="gap-1.5 px-3 py-1 text-xs font-semibold" onClick={onExportCsv}>
+          <Button variant="secondary" size="sm" onClick={onExportCsv}>
             <Icon name="download" className="size-3.5" />
             Xuất CSV
           </Button>
@@ -181,13 +191,23 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
       </div>
 
       <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_14rem]">
-        <input
+        <SakugaTextField
+          label="Tìm yêu cầu"
           type="search"
-          aria-label="Tìm theo mã, tiêu đề, người gửi, người xử lý, phòng ban hoặc nội dung"
-          placeholder="Tìm mã, tiêu đề, người gửi, người xử lý, phòng ban, nội dung..."
+          name="query"
+          placeholder="Tìm mã, tiêu đề, người gửi..."
           value={filters.query}
-          onChange={(event) => update('query', event.target.value)}
-          className={CONTROL_CLASS}
+          onChange={(query) => update('query', query)}
+          fallback={
+            <input
+              type="search"
+              aria-label="Tìm theo mã, tiêu đề, người gửi, người xử lý, phòng ban hoặc nội dung"
+              placeholder="Tìm mã, tiêu đề, người gửi, người xử lý, phòng ban, nội dung..."
+              value={filters.query}
+              onChange={(event) => update('query', event.target.value)}
+              className={CONTROL_CLASS}
+            />
+          }
         />
         <Button
           variant="secondary"
@@ -206,7 +226,7 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
       </div>
 
       {advancedOpen && (
-        <div id="advanced-filters" className="grid gap-3 rounded-lg border border-line bg-surface p-3 shadow-lift sm:grid-cols-2 lg:grid-cols-4">
+        <div id="advanced-filters" className="grid gap-3 rounded-[12px] border border-line-strong bg-surface p-3 shadow-lift sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <span className={FIELD_LABEL_CLASS}>Trạng thái</span>
             <Select ariaLabel="Lọc theo trạng thái" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => update('status', value)} />
@@ -254,7 +274,7 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
                 type="button"
                 onClick={() => onChange({ ...filters, ...chip.reset })}
                 aria-label={`Bỏ bộ lọc ${chip.label}`}
-                className="rounded-md border border-line-strong bg-canvas px-2 py-1 text-xs font-medium text-ink hover:border-accent-600"
+                className="rounded-[10px] border border-line-strong bg-canvas px-2 py-1 text-xs font-medium text-ink hover:border-accent-600"
               >
                 {chip.label}
                 <span aria-hidden="true" className="ml-1.5 text-ink-muted">Bỏ</span>

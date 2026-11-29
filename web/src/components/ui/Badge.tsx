@@ -5,7 +5,7 @@ interface BadgeProps {
 
 export function Badge({ label, toneClass }: BadgeProps) {
   return (
-    <span className={`inline-flex items-center rounded-md tracking-wide px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${toneClass}`}>
+    <span className={`inline-flex items-center rounded-[6px] border-[1.5px] border-ink px-2 py-px text-xs font-extrabold whitespace-nowrap ${toneClass}`}>
       {label}
     </span>
   )

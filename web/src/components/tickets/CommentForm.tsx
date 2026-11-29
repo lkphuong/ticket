@@ -4,8 +4,8 @@ import type { TicketAttachment } from '../../domain/ticket.ts'
 import { apiClient } from '../../lib/apiClient.ts'
 import { describeOversizedFiles, selectAttachmentFiles } from '../../lib/attachmentFiles.ts'
 import type { PickedFile } from '../../lib/attachmentFiles.ts'
+import { SakugaTextArea } from '../sakuga/SakugaTextArea.tsx'
 import { Button } from '../ui/Button.tsx'
-import { CONTROL_CLASS } from '../ui/controlStyles.ts'
 import { FileInput } from '../ui/FileInput.tsx'
 import { SelectedFileList } from './SelectedFileList.tsx'
 
@@ -54,13 +54,12 @@ export function CommentForm({ onSubmit }: CommentFormProps) {
       <label htmlFor="comment-body" className="text-xs font-bold text-ink uppercase tracking-wider">
         Thêm trao đổi & cập nhật tiến độ
       </label>
-      <textarea
+      <SakugaTextArea
         id="comment-body"
         rows={3}
         value={body}
         onChange={(event) => setBody(event.target.value)}
         placeholder="Gửi phản hồi, yêu cầu bổ sung thông tin hoặc gửi kết quả chuyển giao..."
-        className={CONTROL_CLASS}
       />
 
       <div className="flex flex-col gap-2">

@@ -19,6 +19,7 @@ export function createMemberDirectoryRouter(members: IMemberRepository, authMidd
           departments: member.departments,
           role: member.role,
           isDepartmentHead: member.isDepartmentHead,
+          avatarAttachmentId: member.avatarAttachmentId,
         })),
     })
   })

@@ -113,7 +113,7 @@ export function Select<Value extends string>({
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 z-20 mt-1 max-h-64 min-w-full overflow-auto rounded-md border border-line-strong bg-surface py-1 shadow-lg"
+          className="absolute left-0 z-20 mt-1 max-h-64 min-w-full overflow-auto rounded-[12px] border border-line-strong bg-surface py-1 shadow-lg"
         >
           {options.map((option, index) => {
             const isSelected = option.value === value

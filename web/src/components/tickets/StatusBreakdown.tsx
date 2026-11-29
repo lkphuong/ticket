@@ -18,18 +18,18 @@ export function StatusBreakdown({ title, tickets }: StatusBreakdownProps) {
     <Panel title={title} aside={<span className="text-xs font-semibold text-ink-muted">{total} yêu cầu</span>}>
       <div className="px-4 py-4">
         {total > 0 && (
-          <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={`Phân bổ ${total} yêu cầu theo trạng thái`}>
+          <div className="flex h-4 gap-0.5 overflow-hidden rounded-[6px] border-2 border-ink bg-ink" role="img" aria-label={`Phân bổ ${total} yêu cầu theo trạng thái`}>
             {TICKET_STATUSES.filter((status) => counts[status] > 0).map((status) => (
               <span key={status} style={{ flexGrow: counts[status] }} className={`basis-0 ${STATUS_MARK_CLASSES[status]}`} />
             ))}
           </div>
         )}
-        <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
+        <ul className="mt-4 flex flex-wrap gap-2">
           {TICKET_STATUSES.map((status) => (
-            <li key={status} className={`flex items-center gap-2 text-xs ${counts[status] === 0 ? 'text-ink-muted' : 'text-ink'}`}>
+            <li key={status} className={`flex items-center gap-2 rounded-full border-[1.5px] px-3 py-1 text-xs font-bold ${counts[status] === 0 ? 'border-line-strong text-ink-muted' : 'border-ink text-ink'}`}>
               <span className={`size-2.5 shrink-0 rounded-full ${STATUS_MARK_CLASSES[status]}`} />
-              <span className="truncate">{STATUS_LABELS[status]}</span>
-              <span className="ml-auto font-bold">{counts[status]}</span>
+              <span>{STATUS_LABELS[status]}</span>
+              <span className="text-base font-extrabold leading-none">{counts[status]}</span>
             </li>
           ))}
         </ul>

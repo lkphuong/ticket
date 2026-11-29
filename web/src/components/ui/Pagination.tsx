@@ -1,3 +1,4 @@
+import { Button } from './Button.tsx'
 import { Icon } from './Icon.tsx'
 import { Select } from './Select.tsx'
 
@@ -12,9 +13,6 @@ interface PaginationProps {
   onLimitChange: (limit: number) => void
 }
 
-const PAGE_BUTTON_CLASS =
-  'inline-flex h-8 items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-600/40 disabled:cursor-not-allowed disabled:opacity-50'
-
 export function Pagination({ page, limit, total, totalPages, onPageChange, onLimitChange }: PaginationProps) {
   const first = total === 0 ? 0 : (page - 1) * limit + 1
   const last = Math.min(page * limit, total)
@@ -22,7 +20,7 @@ export function Pagination({ page, limit, total, totalPages, onPageChange, onLim
   return (
     <nav
       aria-label="Phân trang"
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line bg-canvas px-4 py-2.5 text-xs text-ink-muted"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t-[2.5px] border-ink bg-canvas px-4 py-2.5 text-xs text-ink-muted"
     >
       <p className="tabular-nums">
         Hiển thị <span className="font-semibold text-ink">{first}-{last}</span> trên{' '}
@@ -40,22 +38,17 @@ export function Pagination({ page, limit, total, totalPages, onPageChange, onLim
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" className={PAGE_BUTTON_CLASS} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+          <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
             <Icon name="chevronLeft" className="size-3.5" />
             Trước
-          </button>
+          </Button>
           <span className="min-w-20 text-center tabular-nums">
             Trang <span className="font-semibold text-ink">{page}</span> / {totalPages}
           </span>
-          <button
-            type="button"
-            className={PAGE_BUTTON_CLASS}
-            disabled={page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-          >
+          <Button variant="secondary" size="sm" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
             Sau
             <Icon name="chevronRight" className="size-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
     </nav>
