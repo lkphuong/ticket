@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PRIORITY_LABELS, TICKET_PRIORITIES } from '../domain/ticket.ts'
@@ -59,6 +59,15 @@ export function NewTicketPage() {
   const [todayIso] = useState(() => toIsoDate(new Date()))
   const [pickedFiles, setPickedFiles] = useState<PickedFile[]>([])
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  useLayoutEffect(() => {
+    if (Object.keys(errors).length === 0) return
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    if (!field) return
+    field.focus({ preventScroll: true })
+    field.scrollIntoView({ block: 'center' })
+  }, [errors])
 
   function update<Key extends keyof NewTicketInput>(key: Key, value: NewTicketInput[Key]) {
     setInput((current) => ({ ...current, [key]: value }))
@@ -184,15 +193,18 @@ export function NewTicketPage() {
         </div>
       </section>
 
-      <form onSubmit={handleSubmit} noValidate className="manga-panel">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="manga-panel">
         <div className="flex flex-col gap-5 px-4 py-5 md:px-6">
           <FormField id="title" label="Tiêu đề yêu cầu" help="Tóm tắt ngắn gọn việc cần hỗ trợ." error={errors.title}>
             <SakugaTextField
+              id="title"
               label="Tiêu đề yêu cầu"
               type="text"
               name="title"
               placeholder="Ví dụ: Cấp tài khoản email và quyền VPN cho nhân sự mới"
               value={input.title}
+              invalid={Boolean(errors.title)}
+              describedBy={errors.title ? 'title-error' : undefined}
               onChange={(value) => update('title', value)}
               fallback={
                 <input
@@ -321,7 +333,13 @@ export function NewTicketPage() {
             hint="Đính kèm tối đa 5 tệp tin (hợp đồng, hóa đơn, biên bản, danh sách), tối đa 10 MB/tệp."
             error={errors.attachments}
           >
-            <FileInput id="attachments" selectedCount={input.attachments.length} onChange={handleFiles} />
+            <FileInput
+              id="attachments"
+              selectedCount={input.attachments.length}
+              onChange={handleFiles}
+              invalid={Boolean(errors.attachments)}
+              describedBy={errors.attachments ? 'attachments-error' : undefined}
+            />
           </FormField>
 
           <SelectedFileList files={pickedFiles} onRemove={removeAttachment} />

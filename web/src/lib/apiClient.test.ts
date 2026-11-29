@@ -114,6 +114,26 @@ describe('ApiClient', () => {
     expect(result).toBe(csvContent)
   })
 
+  it('should_report_received_csv_bytes_without_finishing_before_the_body_is_read', async () => {
+    const csvContent = 'Mã,Tiêu đề\nTCK-1,Yêu cầu mẫu'
+    const bytes = new TextEncoder().encode(csvContent)
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 2))
+        controller.enqueue(bytes.slice(2))
+        controller.close()
+      },
+    })
+    globalThis.fetch = (async () => new Response(body, {
+      headers: { 'Content-Type': 'text/csv', 'Content-Length': String(bytes.length) },
+    })) as any
+
+    const progress: number[] = []
+    const client = new ApiClient('/api')
+    expect(await client.tickets.exportCsv({}, (value) => progress.push(value))).toBe(csvContent)
+    expect(progress).toEqual([2 / bytes.length])
+  })
+
   it('should_execute_notification_api_requests_with_correct_payloads', async () => {
     let capturedUrl = ''
     let capturedMethod = ''

@@ -27,6 +27,8 @@ interface DatePickerProps {
   value: string
   onChange: (value: string) => void
   min?: string
+  max?: string
+  align?: 'start' | 'end'
   placeholder?: string
   invalid?: boolean
   describedBy?: string
@@ -41,6 +43,8 @@ export function DatePicker({
   value,
   onChange,
   min,
+  max,
+  align = 'start',
   placeholder = 'dd/mm/yyyy',
   invalid = false,
   describedBy,
@@ -62,12 +66,17 @@ export function DatePicker({
   }, [open, focusedIso])
 
   function isDisabled(iso: string): boolean {
-    return Boolean(min) && iso < (min as string)
+    return (min !== undefined && iso < min) || (max !== undefined && iso > max)
+  }
+
+  function focusDate(iso: string) {
+    if (min && iso < min) setFocusedIso(min)
+    else if (max && iso > max) setFocusedIso(max)
+    else setFocusedIso(iso)
   }
 
   function openCalendar() {
-    const start = value || (min && todayIso < min ? min : todayIso)
-    setFocusedIso(start)
+    focusDate(value || todayIso)
     setOpen(true)
   }
 
@@ -90,14 +99,15 @@ export function DatePicker({
       return
     }
     const step = KEY_STEP_IN_DAYS[key]
-    if (step !== undefined) setFocusedIso(addDays(focusedIso, step))
-    else if (key === 'PageUp') setFocusedIso(addMonths(focusedIso, -1))
-    else if (key === 'PageDown') setFocusedIso(addMonths(focusedIso, 1))
+    if (step !== undefined) focusDate(addDays(focusedIso, step))
+    else if (key === 'PageUp') focusDate(addMonths(focusedIso, -1))
+    else if (key === 'PageDown') focusDate(addMonths(focusedIso, 1))
     else return
     event.preventDefault()
   }
 
   const shown = parseIsoDate(focusedIso || value || todayIso)
+  const shownMonth = formatMonthTitle(toIsoDate(shown))
   const grid = buildMonthGrid(shown.getFullYear(), shown.getMonth())
 
   return (
@@ -125,16 +135,16 @@ export function DatePicker({
         <div
           role="dialog"
           aria-label="Chọn ngày"
-          className="absolute left-0 z-20 mt-1 w-72 rounded-[12px] border border-line-strong bg-surface p-3 shadow-lg"
+          className={`absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-4rem)] rounded-[12px] border border-line-strong bg-surface p-3 shadow-lg ${align === 'end' ? 'sm:right-0 sm:left-auto' : ''}`}
         >
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" className={NAV_BUTTON_CLASS} onClick={() => setFocusedIso(addMonths(focusedIso, -1))}>
+            <button type="button" className={NAV_BUTTON_CLASS} disabled={Boolean(min && focusedIso.slice(0, 7) <= min.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, -1))}>
               Tháng trước
             </button>
             <p aria-live="polite" className="text-sm font-semibold text-ink">
-              {formatMonthTitle(toIsoDate(shown))}
+              {shownMonth}
             </p>
-            <button type="button" className={NAV_BUTTON_CLASS} onClick={() => setFocusedIso(addMonths(focusedIso, 1))}>
+            <button type="button" className={NAV_BUTTON_CLASS} disabled={Boolean(max && focusedIso.slice(0, 7) >= max.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, 1))}>
               Tháng sau
             </button>
           </div>

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import type { TicketPriority, TicketStatus } from "../domain/ticket.ts";
 import { formatDate, formatDateTime } from "../lib/formatDate.ts";
 import { isWaitingOnViewer } from "../lib/ticketInbox.ts";
+import { ticketListViewerKey } from "../lib/ticketListQuery.ts";
+import type { TicketListReturn } from "../lib/ticketListQuery.ts";
 import { calculateTicketSla } from "../lib/ticketSla.ts";
 import { useToast } from "../lib/toastContext.ts";
 import type { ToastTone } from "../lib/toastContext.ts";
@@ -62,6 +64,7 @@ function RequestSection({ label, body }: RequestSectionProps) {
 
 export function TicketDetailPage() {
   const { ticketId } = useParams();
+  const { state } = useLocation();
   const {
     tickets,
     viewer,
@@ -79,6 +82,8 @@ export function TicketDetailPage() {
   const { notify } = useToast();
   const [now] = useState(() => new Date());
   const ticket = tickets.find((candidate) => candidate.id === ticketId);
+  const listReturn = state as TicketListReturn | null;
+  const returnToList = listReturn?.state?.viewerId === ticketListViewerKey(viewer) ? listReturn : null;
 
   if (!ticket) return <NotFoundPage />;
 
@@ -155,7 +160,7 @@ export function TicketDetailPage() {
       <TicketPrintSheet ticket={ticket} printedAt={now} />
       <div className="print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-          <ButtonLink to="/tickets" variant="secondary" size="sm">
+          <ButtonLink to={returnToList?.to ?? "/tickets"} state={returnToList?.state} variant="secondary" size="sm">
             <Icon name="chevronLeft" className="size-3.5" />
             Quay lại danh sách yêu cầu hỗ trợ
           </ButtonLink>

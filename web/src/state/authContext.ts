@@ -5,7 +5,7 @@ export interface AuthContextValue {
   viewer: Viewer | null
   isLoading: boolean
   sessionExpired: boolean
-  login: (username: string, password: string) => Promise<boolean>
+  login: (username: string, password: string, beforeCommit?: () => Promise<void>) => Promise<boolean>
   logout: () => Promise<void>
   // Re-reads the signed-in profile, for example after a department transfer was approved
   refreshViewer: () => Promise<void>

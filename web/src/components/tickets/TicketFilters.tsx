@@ -79,7 +79,10 @@ const SORT_OPTIONS: { value: TicketSort; label: string }[] = [
 interface TicketFiltersProps {
   filters: TicketFiltersState
   onChange: (next: TicketFiltersState) => void
-  onExportCsv?: () => void
+  onReset: () => void
+  onExportCsv: () => void
+  exportDisabled: boolean
+  isExporting: boolean
 }
 
 interface ActiveChip {
@@ -131,7 +134,7 @@ function describeActiveFilters(filters: TicketFiltersState): ActiveChip[] {
   return chips
 }
 
-export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersProps) {
+export function TicketFilters({ filters, onChange, onReset, onExportCsv, exportDisabled, isExporting }: TicketFiltersProps) {
   const { members } = useMemberDirectory()
   const assigneeOptions = [
     { value: ANY_ASSIGNEE_VALUE, label: 'Mọi người xử lý' },
@@ -148,49 +151,42 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
     onChange({ ...filters, [key]: value })
   }
 
-  function handleReset() {
-    onChange({ ...DEFAULT_TICKET_FILTERS, scope: filters.scope, sort: filters.sort })
-  }
+  const scopeButtons = (
+    <div role="group" aria-label="Phạm vi yêu cầu" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
+      {SCOPE_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={filters.scope === option.value}
+          onClick={() => update('scope', option.value)}
+          className="min-h-10 rounded-[10px] border border-line-strong bg-surface px-2 py-1.5 text-sm font-semibold text-ink hover:border-accent-600 aria-pressed:border-accent-600 aria-pressed:bg-accent-100 aria-pressed:text-accent-800"
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <SakugaTabs
-          label="Phạm vi yêu cầu"
-          options={SCOPE_OPTIONS}
-          value={filters.scope}
-          onChange={(scope) => update('scope', scope as TicketFiltersState['scope'])}
-          fallback={
-            <div role="tablist" aria-label="Phạm vi yêu cầu" className="flex flex-wrap gap-5 border-b border-line">
-              {SCOPE_OPTIONS.map((option) => {
-                const selected = filters.scope === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => update('scope', option.value)}
-                    className={`-mb-px border-b-2 px-0.5 py-2 text-sm font-medium transition-colors ${
-                      selected ? 'border-accent-600 text-accent-700' : 'border-transparent text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
-          }
-        />
-        {onExportCsv && (
-          <Button variant="secondary" size="sm" onClick={onExportCsv}>
-            <Icon name="download" className="size-3.5" />
-            Xuất CSV
-          </Button>
-        )}
+        <div className="w-full lg:hidden">{scopeButtons}</div>
+        <div className="hidden min-w-0 max-w-full lg:block">
+          <SakugaTabs
+            label="Phạm vi yêu cầu"
+            options={SCOPE_OPTIONS}
+            value={filters.scope}
+            onChange={(scope) => update('scope', scope as TicketScope)}
+            fallback={scopeButtons}
+          />
+        </div>
+        <Button variant="secondary" size="sm" disabled={exportDisabled} onClick={onExportCsv}>
+          <Icon name="download" className="size-3.5" />
+          {isExporting ? 'Đang xuất CSV…' : 'Xuất CSV'}
+        </Button>
       </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_14rem]">
+      <div className="grid items-center gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_14rem]">
         <SakugaTextField
           label="Tìm yêu cầu"
           type="search"
@@ -225,56 +221,69 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
         />
       </div>
 
-      {advancedOpen && (
-        <div id="advanced-filters" className="grid gap-3 rounded-[12px] border border-line-strong bg-surface p-3 shadow-lift sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Trạng thái</span>
-            <Select ariaLabel="Lọc theo trạng thái" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => update('status', value)} />
+      <div id="advanced-filters" hidden={!advancedOpen}>
+        {advancedOpen && (
+          <div className="grid gap-3 rounded-[12px] border border-line-strong bg-surface p-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Trạng thái</span>
+              <Select ariaLabel="Lọc theo trạng thái" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => update('status', value)} />
+            </div>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Mức ưu tiên</span>
+              <Select ariaLabel="Lọc theo mức ưu tiên" value={filters.priority} options={PRIORITY_OPTIONS} onChange={(value) => update('priority', value)} />
+            </div>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Phòng ban gửi</span>
+              <Select ariaLabel="Lọc theo phòng ban gửi" value={filters.fromDepartment ?? 'all'} options={fromDepartmentOptions} onChange={(value) => update('fromDepartment', value)} />
+            </div>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Phòng ban tiếp nhận</span>
+              <Select ariaLabel="Lọc theo phòng ban xử lý" value={filters.department} options={toDepartmentOptions} onChange={(value) => update('department', value)} />
+            </div>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Thời hạn SLA</span>
+              <Select ariaLabel="Lọc theo thời hạn SLA" value={filters.due ?? 'all'} options={DUE_OPTIONS} onChange={(value) => update('due', value)} />
+            </div>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>Tình trạng phân công</span>
+              <Select ariaLabel="Lọc theo tình trạng phân công" value={filters.assignment ?? 'all'} options={ASSIGNMENT_OPTIONS} onChange={(value) => update('assignment', value)} />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-1">
+              <span className={FIELD_LABEL_CLASS}>Người xử lý</span>
+              <Select ariaLabel="Lọc theo người xử lý" value={filters.assigneeName ?? ANY_ASSIGNEE_VALUE} options={assigneeOptions} onChange={(value) => update('assigneeName', value)} />
+            </div>
+            <div>
+              <label htmlFor="ticket-created-from" className={FIELD_LABEL_CLASS}>Tạo từ ngày</label>
+              <DatePicker
+                id="ticket-created-from"
+                value={filters.createdFrom ?? ''}
+                max={filters.createdTo || undefined}
+                onChange={(value) => update('createdFrom', value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="ticket-created-to" className={FIELD_LABEL_CLASS}>Tạo đến ngày</label>
+              <DatePicker
+                id="ticket-created-to"
+                value={filters.createdTo ?? ''}
+                min={filters.createdFrom || undefined}
+                onChange={(value) => update('createdTo', value)}
+                align="end"
+              />
+            </div>
           </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Mức ưu tiên</span>
-            <Select ariaLabel="Lọc theo mức ưu tiên" value={filters.priority} options={PRIORITY_OPTIONS} onChange={(value) => update('priority', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Phòng ban gửi</span>
-            <Select ariaLabel="Lọc theo phòng ban gửi" value={filters.fromDepartment ?? 'all'} options={fromDepartmentOptions} onChange={(value) => update('fromDepartment', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Phòng ban tiếp nhận</span>
-            <Select ariaLabel="Lọc theo phòng ban xử lý" value={filters.department} options={toDepartmentOptions} onChange={(value) => update('department', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Thời hạn SLA</span>
-            <Select ariaLabel="Lọc theo thời hạn SLA" value={filters.due ?? 'all'} options={DUE_OPTIONS} onChange={(value) => update('due', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Tình trạng phân công</span>
-            <Select ariaLabel="Lọc theo tình trạng phân công" value={filters.assignment ?? 'all'} options={ASSIGNMENT_OPTIONS} onChange={(value) => update('assignment', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Người xử lý</span>
-            <Select ariaLabel="Lọc theo người xử lý" value={filters.assigneeName ?? ANY_ASSIGNEE_VALUE} options={assigneeOptions} onChange={(value) => update('assigneeName', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Tạo từ ngày</span>
-            <DatePicker value={filters.createdFrom ?? ''} onChange={(value) => update('createdFrom', value)} />
-          </div>
-          <div>
-            <span className={FIELD_LABEL_CLASS}>Tạo đến ngày</span>
-            <DatePicker value={filters.createdTo ?? ''} min={filters.createdFrom || undefined} onChange={(value) => update('createdTo', value)} />
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {chips.length > 0 && (
         <ul aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-1.5">
           {chips.map((chip) => (
-            <li key={chip.key}>
+            <li key={chip.key} className="min-w-0 max-w-full">
               <button
                 type="button"
                 onClick={() => onChange({ ...filters, ...chip.reset })}
                 aria-label={`Bỏ bộ lọc ${chip.label}`}
-                className="rounded-[10px] border border-line-strong bg-canvas px-2 py-1 text-xs font-medium text-ink hover:border-accent-600"
+                className="max-w-full rounded-[10px] border border-line-strong bg-canvas px-2 py-1 text-left text-xs font-medium wrap-anywhere text-ink hover:border-accent-600"
               >
                 {chip.label}
                 <span aria-hidden="true" className="ml-1.5 text-ink-muted">Bỏ</span>
@@ -284,7 +293,7 @@ export function TicketFilters({ filters, onChange, onExportCsv }: TicketFiltersP
           <li>
             <button
               type="button"
-              onClick={handleReset}
+              onClick={onReset}
               className="px-1 text-xs font-semibold text-accent-700 underline-offset-2 hover:underline"
             >
               Đặt lại bộ lọc

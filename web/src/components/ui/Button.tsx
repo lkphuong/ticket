@@ -13,11 +13,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize
 }
 
-// Plain actions use the animated Sakuga button; submit and ghost buttons stay native (Enter submission, flat text actions)
+// Submit, ghost and disclosure buttons stay native to preserve their behavior and accessibility attributes.
 export function Button({ variant = 'primary', size = 'md', className = '', type = 'button', disabled, onClick, children, ...rest }: ButtonProps) {
   const sakugaReady = useSakugaElement(SAKUGA_TAG, loadSakugaButton)
 
-  if (sakugaReady && type === 'button' && variant !== 'ghost') {
+  if (sakugaReady && type === 'button' && variant !== 'ghost' && rest['aria-expanded'] === undefined) {
     const sakugaClass = `sakuga-action ${size === 'sm' ? 'sakuga-action-sm' : ''} ${variant === 'danger' ? 'sakuga-action-danger' : ''} ${className}`
     return createElement(
       SAKUGA_TAG,

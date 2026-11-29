@@ -70,8 +70,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [])
 
-  const login = useCallback(async (usernameRaw: string, passwordRaw: string): Promise<boolean> => {
+  const login = useCallback(async (usernameRaw: string, passwordRaw: string, beforeCommit?: () => Promise<void>): Promise<boolean> => {
     const res = await apiClient.auth.login(usernameRaw, passwordRaw)
+    await beforeCommit?.()
     setSessionExpired(false)
     setViewer(toViewer(res.user))
     return true

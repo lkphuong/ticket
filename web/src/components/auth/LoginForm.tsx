@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { ApiError } from "../../lib/apiClient.ts";
 import { useToast } from "../../lib/toastContext.ts";
 import { useAuth } from "../../state/useAuth.ts";
 import { CONTROL_CLASS } from "../ui/controlStyles.ts";
 import { FormField } from "../ui/FormField.tsx";
+import { SakugaProgress } from "../sakuga/SakugaProgress.tsx";
 import { SakugaSubmitButton } from "../sakuga/SakugaSubmitButton.tsx";
 import { SakugaTextField } from "../sakuga/SakugaTextField.tsx";
+import { useSakugaProgress } from "../sakuga/useSakugaProgress.ts";
 
-const ROLE_HOME_PATH = "/";
 const INVALID_CREDENTIALS_MESSAGE =
   "Mã nhân viên hoặc mật khẩu chưa đúng. Vui lòng kiểm tra và thử lại.";
 const ACCOUNT_LOCKED_MESSAGE =
@@ -34,10 +34,10 @@ function describeLoginFailure(error: unknown): string {
 export function LoginForm() {
   const { login, sessionExpired } = useAuth();
   const { notify } = useToast();
-  const navigate = useNavigate();
   const [saleCode, setSaleCode] = useState("");
   const [pin, setPin] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const progress = useSakugaProgress();
+  const isSubmitting = progress.value !== null;
 
   useEffect(() => {
     if (sessionExpired) notify(SESSION_EXPIRED_MESSAGE, "info");
@@ -45,16 +45,14 @@ export function LoginForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsSubmitting(true);
+    if (!saleCode.trim() || !pin || !progress.start()) return;
     try {
-      await login(saleCode.trim(), pin);
-      // A stale path must not outlive the previous session; the index route picks the page for the role
-      navigate(ROLE_HOME_PATH, { replace: true });
+      await login(saleCode.trim(), pin, progress.finish);
     } catch (error: unknown) {
       notify(describeLoginFailure(error), "error");
       setPin("");
     } finally {
-      setIsSubmitting(false);
+      progress.reset();
     }
   }
 
@@ -115,6 +113,10 @@ export function LoginForm() {
       <SakugaSubmitButton fullWidth disabled={isSubmitting || saleCode.trim() === "" || pin === ""}>
         {isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}
       </SakugaSubmitButton>
+
+      {progress.value !== null && (
+        <SakugaProgress label="Đang xác thực tài khoản" value={progress.value} onDone={progress.onDone} />
+      )}
 
       <p className="border-t border-line pt-3 text-center text-sm text-ink-muted">
         Quên mật khẩu hoặc chưa có tài khoản? Vui lòng liên hệ phòng Nhân sự.

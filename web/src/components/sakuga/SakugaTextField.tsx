@@ -25,18 +25,21 @@ declare module 'react' {
 }
 
 interface SakugaTextFieldProps {
+  id?: string
   label: string
   type: 'text' | 'password' | 'search'
   name: string
   autoComplete?: string
   placeholder?: string
+  invalid?: boolean
+  describedBy?: string
   value: string
   onChange: (value: string) => void
   fallback: ReactNode
 }
 
 // Dust-kicking text field; the caller's native input renders until the element is available
-export function SakugaTextField({ label, type, name, autoComplete = 'off', placeholder, value, onChange, fallback }: SakugaTextFieldProps) {
+export function SakugaTextField({ id, label, type, name, autoComplete = 'off', placeholder, invalid, describedBy, value, onChange, fallback }: SakugaTextFieldProps) {
   const ready = useSakugaElement(TAG, load, typeof HTMLElement.prototype.attachInternals === 'function')
   const ref = useRef<InputElement>(null)
 
@@ -63,5 +66,18 @@ export function SakugaTextField({ label, type, name, autoComplete = 'off', place
 
   if (!ready) return fallback
 
-  return <sakuga-input ref={ref} label={label} type={type} name={name} autocomplete={autoComplete} placeholder={placeholder} className="sakuga-field" />
+  return (
+    <sakuga-input
+      ref={ref}
+      id={id}
+      label={label}
+      type={type}
+      name={name}
+      autocomplete={autoComplete}
+      placeholder={placeholder}
+      aria-invalid={invalid ? 'true' : undefined}
+      aria-describedby={describedBy}
+      className="sakuga-field"
+    />
+  )
 }

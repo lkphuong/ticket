@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
+import { isActiveTicket } from '../../domain/ticket.ts'
 import type { Ticket } from '../../domain/ticket.ts'
+import type { TicketListReturn } from '../../lib/ticketListQuery.ts'
 import { calculateTicketSla } from '../../lib/ticketSla.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { DueLeaf } from './DueLeaf.tsx'
@@ -11,6 +13,7 @@ interface TicketRowProps {
   ticket: Ticket
   now: Date
   waitingOnViewer: boolean
+  returnToList?: TicketListReturn
 }
 
 // Fixed three-column grid: due leaf, ticket identity, then status. Below the sm breakpoint the status drops under the title instead of wrapping unpredictably
@@ -19,6 +22,7 @@ const ROW_GRID_CLASSES =
 
 function AssigneeLine({ ticket }: { ticket: Ticket }) {
   if (!ticket.assigneeName) {
+    if (!isActiveTicket(ticket)) return null
     return <span className="rounded border border-ochre-500/30 bg-ochre-100 px-1.5 py-0.5 text-[11px] font-semibold text-ochre-800">Chờ phân công</span>
   }
   return (
@@ -28,13 +32,14 @@ function AssigneeLine({ ticket }: { ticket: Ticket }) {
   )
 }
 
-export function TicketRow({ ticket, now, waitingOnViewer }: TicketRowProps) {
+export function TicketRow({ ticket, now, waitingOnViewer, returnToList }: TicketRowProps) {
   const sla = calculateTicketSla(ticket, now)
 
   return (
     <li>
       <Link
         to={`/tickets/${ticket.id}`}
+        state={returnToList}
         className={`${ROW_GRID_CLASSES} transition-[background-color,transform] hover:translate-x-0.5 hover:bg-accent-100 ${
           waitingOnViewer ? 'bg-mine-100/40' : ''
         }`}

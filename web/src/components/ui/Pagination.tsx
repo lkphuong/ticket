@@ -20,7 +20,7 @@ export function Pagination({ page, limit, total, totalPages, onPageChange, onLim
   return (
     <nav
       aria-label="Phân trang"
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t-[2.5px] border-ink bg-canvas px-4 py-2.5 text-xs text-ink-muted"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-b-[11px] border-t-[2.5px] border-ink bg-canvas px-4 py-2.5 text-xs text-ink-muted"
     >
       <p className="tabular-nums">
         Hiển thị <span className="font-semibold text-ink">{first}-{last}</span> trên{' '}
@@ -37,7 +37,7 @@ export function Pagination({ page, limit, total, totalPages, onPageChange, onLim
             onChange={(value) => onLimitChange(Number(value))}
           />
         </div>
-        <div className="flex items-center gap-1.5">
+        {totalPages > 1 && <div className="flex items-center gap-1.5">
           <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
             <Icon name="chevronLeft" className="size-3.5" />
             Trước
@@ -49,7 +49,7 @@ export function Pagination({ page, limit, total, totalPages, onPageChange, onLim
             Sau
             <Icon name="chevronRight" className="size-3.5" />
           </Button>
-        </div>
+        </div>}
       </div>
     </nav>
   )

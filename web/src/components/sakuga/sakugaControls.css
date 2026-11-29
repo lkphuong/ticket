@@ -96,6 +96,17 @@
   box-shadow: 5px 6px 0 var(--color-pop), 0 0 0 4px color-mix(in srgb, var(--color-accent-600) 18%, transparent);
 }
 
+.sakuga-field[aria-invalid='true']::part(input) {
+  border-color: var(--color-brick-500);
+}
+
+.sakuga-task-progress {
+  --sk-card: var(--color-surface);
+  --sk-ink: var(--color-ink);
+  --sk-fill: var(--color-accent-600);
+  margin-inline: auto;
+}
+
 .sakuga-field::part(input):-webkit-autofill {
   -webkit-text-fill-color: var(--color-ink);
   box-shadow: 0 0 0 100px var(--color-surface) inset;

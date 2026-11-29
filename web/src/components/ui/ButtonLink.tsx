@@ -5,6 +5,7 @@ import type { ButtonSize, ButtonVariant } from './buttonStyles.ts'
 
 interface ButtonLinkProps {
   to: string
+  state?: unknown
   variant?: ButtonVariant
   size?: ButtonSize
   className?: string
@@ -12,9 +13,9 @@ interface ButtonLinkProps {
 }
 
 // Navigation that looks like a Button; a real link so it keeps link semantics, middle-click and open-in-new-tab
-export function ButtonLink({ to, variant = 'secondary', size = 'md', className = '', children }: ButtonLinkProps) {
+export function ButtonLink({ to, state, variant = 'secondary', size = 'md', className = '', children }: ButtonLinkProps) {
   return (
-    <Link to={to} className={buildButtonClassName(variant, size, className)}>
+    <Link to={to} state={state} className={buildButtonClassName(variant, size, className)}>
       {children}
     </Link>
   )

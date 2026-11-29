@@ -149,6 +149,32 @@ export function setStoredSessionToken(token: string | null): void {
   }
 }
 
+async function readCsvResponse(response: Response, onProgress?: (fraction: number) => void): Promise<string> {
+  const length = Number(response.headers.get('content-length'))
+  const encoding = response.headers.get('content-encoding')?.toLowerCase()
+  if (!onProgress || !response.body || !Number.isSafeInteger(length) || length <= 0 || (encoding && encoding !== 'identity')) {
+    return response.text()
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  const chunks: string[] = []
+  let received = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(decoder.decode(value, { stream: true }))
+      received += value.byteLength
+      if (received < length) onProgress(received / length)
+    }
+    chunks.push(decoder.decode())
+    return chunks.join('')
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 export class ApiClient {
   private readonly baseUrl: string
 
@@ -157,7 +183,7 @@ export class ApiClient {
   }
 
   // Pure request dispatcher managing headers and contextual error translation
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(endpoint: string, options: RequestInit = {}, onCsvProgress?: (fraction: number) => void): Promise<T> {
     const token = getStoredSessionToken()
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -186,7 +212,7 @@ export class ApiClient {
       if (!response.ok) {
         throw new ApiError('Không thể xuất dữ liệu CSV.', response.status)
       }
-      return (await response.text()) as unknown as T
+      return (await readCsvResponse(response, onCsvProgress)) as unknown as T
     }
 
     let payload: any = null
@@ -246,7 +272,7 @@ export class ApiClient {
   }
 
   readonly tickets = {
-    list: async (params: Record<string, string | number | undefined> = {}): Promise<{ tickets: Ticket[]; total: number; page: number; limit: number; totalPages: number }> => {
+    list: async (params: Record<string, string | number | undefined> = {}, signal?: AbortSignal): Promise<{ tickets: Ticket[]; total: number; page: number; limit: number; totalPages: number }> => {
       const searchParams = new URLSearchParams()
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined && value !== '') {
@@ -254,7 +280,7 @@ export class ApiClient {
         }
       }
       const query = searchParams.toString()
-      return this.request(`/tickets${query ? `?${query}` : ''}`, { method: 'GET' })
+      return this.request(`/tickets${query ? `?${query}` : ''}`, { method: 'GET', signal })
     },
 
     get: async (id: string): Promise<{ ticket: Ticket; timeline: any[]; activityLog: any[]; permissions: any }> => {
@@ -342,7 +368,7 @@ export class ApiClient {
       })
     },
 
-    exportCsv: async (params: Record<string, string | number | undefined> = {}): Promise<string> => {
+    exportCsv: async (params: Record<string, string | number | undefined> = {}, onProgress?: (fraction: number) => void): Promise<string> => {
       const searchParams = new URLSearchParams()
       for (const [key, value] of Object.entries(params)) {
         if (value !== undefined && value !== '') {
@@ -350,7 +376,7 @@ export class ApiClient {
         }
       }
       const query = searchParams.toString()
-      return this.request(`/tickets/export${query ? `?${query}` : ''}`, { method: 'GET' })
+      return this.request(`/tickets/export${query ? `?${query}` : ''}`, { method: 'GET' }, onProgress)
     },
   }
 

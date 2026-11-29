@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { SakugaProgress } from '../components/sakuga/SakugaProgress.tsx'
+import { useSakugaProgress } from '../components/sakuga/useSakugaProgress.ts'
+import { Button } from '../components/ui/Button.tsx'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { ErrorState } from '../components/ui/ErrorState.tsx'
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.tsx'
@@ -13,7 +16,8 @@ import { triggerCsvDownload } from '../lib/ticketExport.ts'
 import { DEFAULT_TICKET_FILTERS } from '../lib/ticketFilters.ts'
 import type { AssignmentFilter, DueFilter, TicketFilters as TicketFiltersState } from '../lib/ticketFilters.ts'
 import { isWaitingOnViewer } from '../lib/ticketInbox.ts'
-import { toTicketFilterParams, toTicketListParams } from '../lib/ticketListQuery.ts'
+import { ticketListViewerKey, toTicketFilterParams, toTicketListParams } from '../lib/ticketListQuery.ts'
+import type { TicketListView } from '../lib/ticketListQuery.ts'
 import { useToast } from '../lib/toastContext.ts'
 import { useDebouncedValue } from '../lib/useDebouncedValue.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
@@ -25,89 +29,91 @@ const DEFAULT_PAGE_SIZE = 20
 const LOAD_ERROR_FALLBACK = 'Không thể tải danh sách yêu cầu. Vui lòng thử lại.'
 
 const LIST_DESCRIPTIONS = {
-  member: 'Hàng đợi các yêu cầu bạn đã gửi hoặc được phân công xử lý, sắp xếp theo thời gian cập nhật.',
-  head: 'Toàn bộ yêu cầu gửi đi và tiếp nhận của phòng ban, bao gồm trạng thái phân công và hạn chót SLA.',
+  member: 'Theo dõi yêu cầu bạn đã gửi và công việc được giao.',
+  head: 'Theo dõi yêu cầu, phân công xử lý và thời hạn SLA.',
 } as const
+
+const EMPTY_SCOPE_MESSAGES = {
+  all: 'Các yêu cầu bạn có quyền xem sẽ xuất hiện tại đây.',
+  received: 'Chưa có yêu cầu gửi đến phòng của bạn.',
+  sent: 'Bạn chưa gửi yêu cầu nào.',
+  assigned: 'Bạn chưa được giao yêu cầu nào.',
+} as const
+
+type ListResult =
+  | { key: string; tickets: Ticket[]; meta: PageMeta }
+  | { key: string; error: string }
 
 export function TicketListPage() {
   const { viewer } = useTickets()
   const { notify } = useToast()
-  const [searchParams] = useSearchParams()
-
-  const [filters, setFilters] = useState<TicketFiltersState>(() => {
-    const deptParam = searchParams.get('department')
-    const dueParam = searchParams.get('due') as DueFilter | null
-    const assignParam = searchParams.get('assignment') as AssignmentFilter | null
-
-    return {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const searchParams = new URLSearchParams(location.search)
+  const savedView = location.state as TicketListView | null
+  const viewerId = ticketListViewerKey(viewer)
+  const view: TicketListView = savedView?.viewerId === viewerId ? savedView : {
+    viewerId,
+    filters: {
       ...DEFAULT_TICKET_FILTERS,
-      department: (deptParam as TicketFiltersState['department']) || 'all',
-      due: dueParam || 'all',
-      assignment: assignParam || 'all',
-    }
-  })
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(DEFAULT_PAGE_SIZE)
-  const [tickets, setTickets] = useState<Ticket[]>([])
-  const [pageMeta, setPageMeta] = useState<PageMeta>({ total: 0, page: 1, limit: DEFAULT_PAGE_SIZE, totalPages: 1 })
-  const [isLoading, setIsLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+      department: (searchParams.get('department') as TicketFiltersState['department']) || 'all',
+      due: (searchParams.get('due') as DueFilter) || 'all',
+      assignment: (searchParams.get('assignment') as AssignmentFilter) || 'all',
+    },
+    page: 1,
+    limit: DEFAULT_PAGE_SIZE,
+  }
+  const { filters, page, limit } = view
+  const listPath = location.pathname + location.search
+  const [result, setResult] = useState<ListResult | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const exportProgress = useSakugaProgress()
+  const isExporting = exportProgress.value !== null
   const [now] = useState(() => new Date())
 
-  // Typing in the search box waits for a pause before the server is queried
-  const debouncedQuery = useDebouncedValue(filters.query, SEARCH_DEBOUNCE_MS)
-  const requestFilters = { ...filters, query: debouncedQuery }
-  const requestKey = JSON.stringify(toTicketListParams(requestFilters, page, limit))
-
-  // A newer request supersedes older ones so a slow response cannot overwrite fresher results
-  const latestRequestId = useRef(0)
+  const query = filters.query.trim()
+  const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS)
+  const requestKey = query === debouncedQuery ? JSON.stringify(toTicketListParams(filters, page, limit)) : null
+  const resultKey = JSON.stringify([viewerId, requestKey, reloadKey])
+  const currentResult = result?.key === resultKey ? result : null
+  const ready = currentResult && 'meta' in currentResult ? currentResult : null
+  const hasFilters = Object.keys(toTicketFilterParams({ ...filters, scope: 'all', sort: 'updated_desc' })).length > 0
+  const canExport = Boolean(ready?.meta.total) && !isExporting
 
   useEffect(() => {
-    latestRequestId.current += 1
-    const requestId = latestRequestId.current
-    const isCurrent = () => requestId === latestRequestId.current
+    if (requestKey === null) return
+    const controller = new AbortController()
     apiClient.tickets
-      .list(JSON.parse(requestKey))
-      .then((res) => {
-        if (!isCurrent()) return
-        setTickets(res.tickets)
-        setPageMeta({ total: res.total, page: res.page, limit: res.limit, totalPages: res.totalPages })
-        setLoadError(null)
-        // The server clamps out-of-range pages, so follow its answer
-        setPage(res.page)
+      .list(JSON.parse(requestKey), controller.signal)
+      .then(({ tickets, ...meta }) => {
+        if (!controller.signal.aborted) setResult({ key: resultKey, tickets, meta })
       })
       .catch((err: unknown) => {
-        if (isCurrent()) setLoadError(err instanceof Error ? err.message : LOAD_ERROR_FALLBACK)
+        if (!controller.signal.aborted) setResult({ key: resultKey, error: err instanceof Error ? err.message : LOAD_ERROR_FALLBACK })
       })
-      .finally(() => {
-        if (isCurrent()) setIsLoading(false)
-      })
-  }, [requestKey, reloadKey])
+    return () => controller.abort()
+  }, [requestKey, resultKey])
 
-  // Any change to the result set sends the viewer back to the first page
-  function handleFiltersChange(next: TicketFiltersState) {
-    setFilters(next)
-    setPage(1)
+  function updateView(next: Partial<TicketListView>) {
+    navigate(listPath, { replace: true, state: { ...view, ...next } })
   }
 
-  const handleRetry = useCallback(() => {
-    setIsLoading(true)
-    setReloadKey((key) => key + 1)
-  }, [])
+  function resetFilters() {
+    updateView({ filters: { ...DEFAULT_TICKET_FILTERS, scope: filters.scope, sort: filters.sort }, page: 1 })
+  }
 
   // The export covers every ticket matching the filters, not just the visible page
   async function handleExportCsv() {
-    if (pageMeta.total === 0) {
-      notify('Không có dữ liệu yêu cầu nào để xuất', 'error')
-      return
-    }
+    if (!canExport || !exportProgress.start()) return
     try {
-      const csvData = await apiClient.tickets.exportCsv(toTicketFilterParams(requestFilters))
-      triggerCsvDownload(`VTDesk-tickets-${now.toISOString().slice(0, 10)}.csv`, csvData)
-      notify(`Đã xuất báo cáo ${pageMeta.total} yêu cầu thành công`, 'success')
+      const csvData = await apiClient.tickets.exportCsv(toTicketFilterParams(filters), exportProgress.reportProgress)
+      await exportProgress.finish()
+      triggerCsvDownload(`VTDesk-tickets-${new Date().toISOString().slice(0, 10)}.csv`, csvData)
+      notify('Đã xuất báo cáo CSV', 'success')
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : 'Không thể xuất báo cáo CSV.', 'error')
+    } finally {
+      exportProgress.reset()
     }
   }
 
@@ -120,43 +126,59 @@ export function TicketListPage() {
         description={LIST_DESCRIPTIONS[role]}
       />
       <div className="mb-4">
-        <TicketFilters filters={filters} onChange={handleFiltersChange} onExportCsv={() => void handleExportCsv()} />
+        <TicketFilters
+          filters={filters}
+          onChange={(next) => updateView({ filters: next, page: 1 })}
+          onReset={resetFilters}
+          onExportCsv={() => void handleExportCsv()}
+          exportDisabled={!canExport}
+          isExporting={isExporting}
+        />
       </div>
-      {isLoading ? (
+      {exportProgress.value !== null && (
+        <SakugaProgress label="Đang chuẩn bị báo cáo CSV" value={exportProgress.value} onDone={exportProgress.onDone} />
+      )}
+      {!currentResult ? (
         <LoadingSkeleton label="Đang tải danh sách yêu cầu" />
-      ) : loadError ? (
-        <ErrorState title="Không tải được danh sách yêu cầu" description={loadError} onRetry={handleRetry} />
+      ) : 'error' in currentResult ? (
+        <ErrorState title="Không tải được danh sách yêu cầu" description={currentResult.error} onRetry={() => setReloadKey((key) => key + 1)} />
       ) : (
         <section aria-label="Kết quả yêu cầu" className="manga-panel">
-          <div className="flex items-center justify-between rounded-t-[11px] border-b-[2.5px] border-ink bg-accent-100 px-4 py-2.5 text-xs font-semibold text-ink">
-            <span>{pageMeta.total} yêu cầu phù hợp</span>
-            {filters.due === 'overdue' && (
-              <span className="font-semibold text-brick-700">Đang lọc danh sách quá hạn</span>
-            )}
+          <div className="rounded-t-[11px] border-b-[2.5px] border-ink bg-accent-100 px-4 py-2.5 text-xs font-semibold text-ink">
+            <span role="status">{currentResult.meta.total} yêu cầu</span>
           </div>
-          {tickets.length === 0 ? (
-            <EmptyState
-              title="Không tìm thấy yêu cầu phù hợp"
-              description="Thử mở rộng phạm vi tìm kiếm hoặc đặt lại các bộ lọc về mặc định."
-            />
+          {currentResult.tickets.length === 0 ? (
+            <div className="overflow-hidden rounded-b-[11px]">
+              <EmptyState
+                title={hasFilters ? 'Không tìm thấy yêu cầu phù hợp' : 'Chưa có yêu cầu'}
+                description={hasFilters ? 'Thử đổi từ khóa hoặc mở rộng phạm vi tìm kiếm.' : EMPTY_SCOPE_MESSAGES[filters.scope]}
+                action={hasFilters && (
+                  <Button variant="secondary" size="sm" onClick={resetFilters}>
+                    Đặt lại bộ lọc
+                  </Button>
+                )}
+              />
+            </div>
           ) : (
             <ul className="divide-y divide-line">
-              {tickets.map((ticket) => (
-                <TicketRow key={ticket.id} ticket={ticket} now={now} waitingOnViewer={isWaitingOnViewer(ticket, viewer)} />
+              {currentResult.tickets.map((ticket) => (
+                <TicketRow
+                  key={ticket.id}
+                  ticket={ticket}
+                  now={now}
+                  waitingOnViewer={isWaitingOnViewer(ticket, viewer)}
+                  returnToList={{ to: listPath, state: view }}
+                />
               ))}
             </ul>
           )}
-          <Pagination
-            page={pageMeta.page}
-            limit={pageMeta.limit}
-            total={pageMeta.total}
-            totalPages={pageMeta.totalPages}
-            onPageChange={setPage}
-            onLimitChange={(value) => {
-              setLimit(value)
-              setPage(1)
-            }}
-          />
+          {currentResult.meta.total > 10 && (
+            <Pagination
+              {...currentResult.meta}
+              onPageChange={(nextPage) => updateView({ page: nextPage })}
+              onLimitChange={(nextLimit) => updateView({ limit: nextLimit, page: 1 })}
+            />
+          )}
         </section>
       )}
     </>
