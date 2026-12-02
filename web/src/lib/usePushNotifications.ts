@@ -1,7 +1,8 @@
+import { useMutation } from '@tanstack/react-query'
 // Browser push opt-in: permission, device registration and a per-browser off switch the user controls
 
 import { useCallback, useEffect, useState } from 'react'
-import { apiClient } from './apiClient.ts'
+import { apiClient, getStoredSessionToken } from './apiClient.ts'
 import { isPushAvailable, requestPushToken } from './firebaseMessaging.ts'
 import { useToast } from './toastContext.ts'
 
@@ -46,6 +47,15 @@ export function usePushNotifications(): PushNotificationControls {
   const [permission, setPermission] = useState<NotificationPermission>(readPermission)
   const [isDisabledByUser, setIsDisabledByUser] = useState(readDisabledByUser)
   const [isBusy, setIsBusy] = useState(false)
+  const { mutateAsync: saveDevice } = useMutation({
+    mutationFn: async (action: 'register' | 'unregister') => {
+      const session = getStoredSessionToken()
+      const device = await requestPushToken()
+      if (!session || session !== getStoredSessionToken()) return
+      if (action === 'register') await apiClient.notifications.registerDevice(device)
+      else await apiClient.notifications.unregisterDevice(device)
+    },
+  })
 
   // Once support is known, refreshes the device token of a browser that already opted in
   useEffect(() => {
@@ -53,9 +63,9 @@ export function usePushNotifications(): PushNotificationControls {
     void isPushAvailable().then(async (available) => {
       if (!active || !available) return
       setIsSupported(true)
-      if (readPermission() !== 'granted' || readDisabledByUser()) return
+      if (!active || readPermission() !== 'granted' || readDisabledByUser()) return
       try {
-        await apiClient.notifications.registerDevice(await requestPushToken())
+        await saveDevice('register')
       } catch (error: unknown) {
         console.warn('Push device token could not be refreshed', error)
       }
@@ -63,7 +73,7 @@ export function usePushNotifications(): PushNotificationControls {
     return () => {
       active = false
     }
-  }, [])
+  }, [saveDevice])
 
   const enable = useCallback(async (): Promise<void> => {
     if (!isSupported) return
@@ -75,7 +85,7 @@ export function usePushNotifications(): PushNotificationControls {
         notify('Trình duyệt đang chặn thông báo. Hãy cho phép thông báo cho trang này trong cài đặt trình duyệt.', 'info')
         return
       }
-      await apiClient.notifications.registerDevice(await requestPushToken())
+      await saveDevice('register')
       writeDisabledByUser(false)
       setIsDisabledByUser(false)
       notify('Đã bật thông báo đẩy trên trình duyệt này.', 'success')
@@ -85,12 +95,12 @@ export function usePushNotifications(): PushNotificationControls {
     } finally {
       setIsBusy(false)
     }
-  }, [isSupported, notify])
+  }, [isSupported, notify, saveDevice])
 
   const disable = useCallback(async (): Promise<void> => {
     setIsBusy(true)
     try {
-      await apiClient.notifications.unregisterDevice(await requestPushToken())
+      await saveDevice('unregister')
       writeDisabledByUser(true)
       setIsDisabledByUser(true)
       notify('Đã tắt thông báo đẩy trên trình duyệt này.', 'info')
@@ -100,7 +110,7 @@ export function usePushNotifications(): PushNotificationControls {
     } finally {
       setIsBusy(false)
     }
-  }, [notify])
+  }, [notify, saveDevice])
 
   return {
     isSupported,

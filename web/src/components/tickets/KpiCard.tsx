@@ -44,7 +44,7 @@ export function KpiCard({ kpi, featured = false }: KpiCardProps) {
           <span className="truncate">{kpi.label}</span>
         </dt>
         <dd className={`mt-1 font-display leading-none ${featured ? 'text-7xl' : 'text-5xl'} ${VALUE_TONE_CLASSES[kpi.tone]}`}>{kpi.value}</dd>
-        <p className="mt-1.5 text-xs font-medium text-ink-muted">{kpi.hint}</p>
+        <dd className="mt-1.5 text-xs font-medium text-ink-muted">{kpi.hint}</dd>
       </div>
     </div>
   )

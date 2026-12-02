@@ -3,6 +3,8 @@ import type { Viewer } from '../domain/ticket.ts'
 
 export interface AuthContextValue {
   viewer: Viewer | null
+  sessionScope: string
+  error: string | null
   isLoading: boolean
   sessionExpired: boolean
   login: (username: string, password: string, beforeCommit?: () => Promise<void>) => Promise<boolean>

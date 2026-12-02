@@ -1,3 +1,7 @@
+import { useTicketDetail } from '../state/useTicketQueries.ts';
+import { ApiError } from '../lib/apiClient.ts';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.tsx';
+import { ErrorState } from '../components/ui/ErrorState.tsx';
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
@@ -66,7 +70,6 @@ export function TicketDetailPage() {
   const { ticketId } = useParams();
   const { state } = useLocation();
   const {
-    tickets,
     viewer,
     changeStatus,
     assignTicket,
@@ -81,11 +84,14 @@ export function TicketDetailPage() {
   } = useTickets();
   const { notify } = useToast();
   const [now] = useState(() => new Date());
-  const ticket = tickets.find((candidate) => candidate.id === ticketId);
+  const detail = useTicketDetail(ticketId);
+  const ticket = detail.data;
   const listReturn = state as TicketListReturn | null;
   const returnToList = listReturn?.state?.viewerId === ticketListViewerKey(viewer) ? listReturn : null;
 
-  if (!ticket) return <NotFoundPage />;
+  if (!ticketId || (detail.error instanceof ApiError && detail.error.status === 404)) return <NotFoundPage />;
+  if (detail.isPending) return <LoadingSkeleton label="Đang tải chi tiết yêu cầu" />;
+  if (!ticket) return <ErrorState title="Không tải được yêu cầu" description={detail.error?.message ?? 'Vui lòng thử lại.'} onRetry={() => void detail.refetch()} />;
 
   const sla = calculateTicketSla(ticket, now);
 
@@ -108,51 +114,52 @@ export function TicketDetailPage() {
   function report(error: string | null, successMessage: string, tone: ToastTone = "info") {
     if (error) notify(error, "error");
     else notify(successMessage, tone);
+    return error;
   }
 
-  async function handleAssign(assigneeName: string) {
-    const err = await assignTicket(ticket!.id, assigneeName);
-    report(err, `Đã phân công xử lý cho ${assigneeName}`, "success");
+  async function handleAssign(assigneeId: string, assigneeName: string) {
+    const err = await assignTicket(ticket!.id, assigneeId);
+    return report(err, `Đã phân công xử lý cho ${assigneeName}`, "success");
   }
 
   async function handleChangeStatus(status: TicketStatus) {
     const err = await changeStatus(ticket!.id, status);
-    report(err, "Đã cập nhật trạng thái tiến độ");
+    return report(err, "Đã cập nhật trạng thái tiến độ");
   }
 
   async function handleConfirm(rating: number, feedback?: string) {
     const err = await confirmResult(ticket!.id, rating, feedback);
-    report(err, "Đã nghiệm thu, chờ Trưởng phòng duyệt", "success");
+    return report(err, "Đã nghiệm thu, chờ Trưởng phòng duyệt", "success");
   }
 
   async function handleApprove() {
     const err = await approveResult(ticket!.id);
-    report(err, "Đã duyệt nghiệm thu và đóng yêu cầu", "success");
+    return report(err, "Đã duyệt nghiệm thu và đóng yêu cầu", "success");
   }
 
   async function handleRejectApproval(reason: string) {
     const err = await rejectApproval(ticket!.id, reason);
-    report(err, "Đã từ chối duyệt, yêu cầu quay lại xử lý", "info");
+    return report(err, "Đã từ chối duyệt, yêu cầu quay lại xử lý", "info");
   }
 
   async function handleReopen(reason: string) {
-    const err = await reopenTicket(ticket!.id, reason);
-    report(err, "Đã yêu cầu xử lý lại", "info");
+    const err = await reopenTicket(ticket!.id, ticket!.status, reason);
+    return report(err, "Đã yêu cầu xử lý lại", "info");
   }
 
   async function handleChangePriority(priority: TicketPriority) {
     const err = await changePriority(ticket!.id, priority);
-    report(err, "Đã cập nhật mức độ ưu tiên");
+    return report(err, "Đã cập nhật mức độ ưu tiên");
   }
 
   async function handleChangeDueDate(dueDate: string) {
     const err = await changeDueDate(ticket!.id, dueDate);
-    report(err, `Đã điều chỉnh thời hạn đến ngày ${formatDate(dueDate)}`);
+    return report(err, `Đã điều chỉnh thời hạn đến ngày ${formatDate(dueDate)}`);
   }
 
   async function handleCancelTicket(reason: string) {
     const err = await cancelTicket(ticket!.id, reason);
-    report(err, "Đã hủy yêu cầu điều phối", "info");
+    return report(err, "Đã hủy yêu cầu điều phối", "info");
   }
 
   return (
@@ -286,9 +293,10 @@ export function TicketDetailPage() {
                           <CommentThread comments={ticket.comments} />
                         </div>
                         <CommentForm
+                          key={ticket.id}
                           onSubmit={async (body, attachments) => {
                             const err = await addComment(ticket.id, body, attachments);
-                            report(err, "Đã gửi phản hồi thành công");
+                            return report(err, "Đã gửi phản hồi thành công");
                           }}
                         />
                       </>
@@ -304,6 +312,7 @@ export function TicketDetailPage() {
             <div className="order-1">
             <Panel title="Thao tác điều phối">
               <TicketActions
+                key={ticket.id}
                 ticket={ticket}
                 viewer={viewer}
                 onAssign={handleAssign}

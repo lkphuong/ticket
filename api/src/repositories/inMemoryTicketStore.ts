@@ -1,5 +1,5 @@
-import { ACTIVE_STATUSES, filterTickets, filterVisibleTickets, formatTicketCode, formatTicketPeriod, parseTicketCode } from '@vtdesk/domain'
-import type { Ticket } from '@vtdesk/domain'
+import { ACTIVE_STATUSES, buildInbox, isActiveTicket, isAssignee, summarizeTicket, filterTickets, filterVisibleTickets, formatTicketCode, formatTicketPeriod, parseTicketCode } from '@vtdesk/domain'
+import type { Ticket, Viewer } from '@vtdesk/domain'
 import type {
   DbAuditLog,
   DbDefaultSla,
@@ -22,6 +22,7 @@ import type {
   TicketPageRequest,
   TicketPageResult,
   TicketQuery,
+  TicketSummaryOptions,
 } from './interfaces.ts'
 
 function cloneTicket(ticket: Ticket): Ticket {
@@ -62,6 +63,25 @@ export class InMemoryTicketRepository implements ITicketRepository {
 
   async findMatching(query: TicketQuery): Promise<Ticket[]> {
     return this.selectMatching(query).map(cloneTicket)
+  }
+
+  async findSummaries(query: TicketQuery, options: TicketSummaryOptions = {}) {
+    const { eitherDepartment, receivingDepartment } = options
+    const tickets = await this.findMatching(query)
+    return tickets.filter((ticket) =>
+      (!receivingDepartment || ticket.toDepartment === receivingDepartment) &&
+      (!eitherDepartment || ticket.toDepartment === eitherDepartment || ticket.fromDepartment === eitherDepartment),
+    ).map(summarizeTicket)
+  }
+
+  async countWaitingOnViewer(viewer: Viewer): Promise<number> {
+    return buildInbox(filterVisibleTickets(this.all(), viewer), viewer).reduce((total, group) => total + group.tickets.length, 0)
+  }
+
+  async countActiveForAssignee(assignee: Pick<DbMember, 'id' | 'name'>, department: string): Promise<number> {
+    return this.all().filter((ticket) =>
+      ticket.toDepartment === department && isActiveTicket(ticket) && isAssignee(ticket, assignee),
+    ).length
   }
 
   async countInvolvingMember(memberName: string): Promise<number> {
@@ -107,6 +127,20 @@ export class InMemoryTicketRepository implements ITicketRepository {
 // In-memory implementation of member repository
 export class InMemoryMemberRepository implements IMemberRepository {
   private readonly items = new Map<string, DbMember>()
+
+  async findByIds(ids: readonly string[]): Promise<DbMember[]> {
+    const wanted = new Set(ids)
+    return this.select((member) => wanted.has(member.id))
+  }
+
+  async findAvatarsByIds(ids: readonly string[]): Promise<Map<string, string>> {
+    const avatars = new Map<string, string>()
+    for (const id of ids) {
+      const member = this.items.get(id)
+      if (member?.avatarAttachmentId) avatars.set(id, member.avatarAttachmentId)
+    }
+    return avatars
+  }
 
   async findById(id: string): Promise<DbMember | null> {
     const found = this.items.get(id)
@@ -195,6 +229,16 @@ export class InMemoryDepartmentRepository implements IDepartmentRepository {
     return this.items.get(name) ?? null
   }
 
+  async createMany(departments: readonly DepartmentWithPrefix[]): Promise<void> {
+    const prefixes = new Set(this.items.values())
+    for (const { name, codePrefix } of departments) {
+      if (this.items.has(name)) continue
+      if (prefixes.has(codePrefix)) throw Object.assign(new Error('Duplicate department code prefix'), { code: 11000 })
+      this.items.set(name, codePrefix)
+      prefixes.add(codePrefix)
+    }
+  }
+
   async create(name: string, codePrefix: string): Promise<void> {
     if (!this.items.has(name)) this.items.set(name, codePrefix)
   }
@@ -255,9 +299,14 @@ export class InMemorySlaRepository implements ISlaRepository {
 export class InMemoryNotificationRepository implements INotificationRepository {
   private readonly items = new Map<string, DbNotification>()
 
-  async findByRecipient(recipientUsername: string): Promise<DbNotification[]> {
+  private isRecipient(item: DbNotification, username: string, id?: string): boolean {
+    return item.recipientId ? item.recipientId === id : item.recipientUsername === username
+  }
+
+  async findByRecipient(recipientUsername: string, recipientId?: string): Promise<DbNotification[]> {
     return Array.from(this.items.values())
-      .filter((n) => n.recipientUsername === recipientUsername)
+      .filter((n) => this.isRecipient(n, recipientUsername, recipientId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((n) => ({ ...n }))
   }
 
@@ -284,16 +333,16 @@ export class InMemoryNotificationRepository implements INotificationRepository {
     for (const notification of notifications) await this.save(notification)
   }
 
-  async markAsRead(id: string): Promise<void> {
+  async markAsRead(id: string, recipientUsername?: string, recipientId?: string): Promise<void> {
     const item = this.items.get(id)
-    if (item) {
+    if (item && (recipientUsername === undefined || this.isRecipient(item, recipientUsername, recipientId))) {
       item.isRead = true
     }
   }
 
-  async markAllAsRead(recipientUsername: string): Promise<void> {
+  async markAllAsRead(recipientUsername: string, recipientId?: string): Promise<void> {
     for (const item of this.items.values()) {
-      if (item.recipientUsername === recipientUsername) {
+      if (this.isRecipient(item, recipientUsername, recipientId)) {
         item.isRead = true
       }
     }
@@ -317,6 +366,12 @@ export class InMemoryAuditLogRepository implements IAuditLogRepository {
 export class InMemoryDeviceTokenRepository implements IDeviceTokenRepository {
   private readonly items = new Map<string, DbDeviceToken>()
 
+  async findByRecipients(memberIds: readonly string[], legacyUsernames: readonly string[]): Promise<DbDeviceToken[]> {
+    const ids = new Set(memberIds)
+    const names = new Set(legacyUsernames)
+    return Array.from(this.items.values()).filter((item) => item.memberId ? ids.has(item.memberId) : names.has(item.username))
+  }
+
   async findByUsername(username: string): Promise<DbDeviceToken[]> {
     const normalized = username.trim().toLowerCase()
     return Array.from(this.items.values())
@@ -339,8 +394,8 @@ export class InMemoryDeviceTokenRepository implements IDeviceTokenRepository {
     this.items.set(deviceToken.token, { ...deviceToken })
   }
 
-  async deleteByToken(token: string): Promise<void> {
-    this.items.delete(token)
+  async deleteByToken(token: string, memberId?: string): Promise<void> {
+    if (!memberId || this.items.get(token)?.memberId === memberId) this.items.delete(token)
   }
 
   async deleteByTokens(tokens: readonly string[]): Promise<void> {

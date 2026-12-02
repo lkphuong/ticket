@@ -1,18 +1,16 @@
 import { STATUS_LABELS, TICKET_STATUSES } from '../../domain/ticket.ts'
-import type { Ticket } from '../../domain/ticket.ts'
-import { countByStatus } from '../../lib/ticketStats.ts'
+import type { TicketStatus } from '../../domain/ticket.ts'
 import { Panel } from '../ui/Panel.tsx'
 import { STATUS_MARK_CLASSES } from './ticketStyles.ts'
 
 interface StatusBreakdownProps {
   title: string
-  tickets: Ticket[]
+  counts: Record<TicketStatus, number>
 }
 
 // One proportional bar for the whole pipeline; empty statuses stay in the legend only
-export function StatusBreakdown({ title, tickets }: StatusBreakdownProps) {
-  const counts = countByStatus(tickets)
-  const total = tickets.length
+export function StatusBreakdown({ title, counts }: StatusBreakdownProps) {
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
 
   return (
     <Panel title={title} aside={<span className="text-xs font-semibold text-ink-muted">{total} yêu cầu</span>}>

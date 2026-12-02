@@ -10,7 +10,6 @@ import {
   calculateTicketSla,
   countByStatus,
   countOverdue,
-  filterTickets,
   isActiveTicket,
   workloadByDepartment,
 } from '@vtdesk/domain'
@@ -83,24 +82,6 @@ export class ReportService {
       }
     }
 
-    // 2. Fetch only the tickets inside the viewer visibility boundary
-    const visibleTickets = await this.store.tickets.findMatching({ viewer, filters: DEFAULT_TICKET_FILTERS, now })
-
-    // 3. Resolve target department scope
-    let scopedTickets = visibleTickets
-    if (viewer.isExecutive) {
-      if (requestedDepartment && requestedDepartment !== 'all') {
-        scopedTickets = visibleTickets.filter(
-          (t) => t.toDepartment === requestedDepartment || t.fromDepartment === requestedDepartment,
-        )
-      }
-    } else if (viewer.isDepartmentHead) {
-      // For department heads, dashboard focuses on requests addressed to their division
-      const targetDept = requestedDepartment || primaryDepartment(viewer)
-      scopedTickets = visibleTickets.filter((t) => t.toDepartment === targetDept)
-    }
-
-    // 4. Apply same filters used in ticket list API if provided
     const effectiveFilters: TicketFilters = {
       scope: filters?.scope ?? 'all',
       query: filters?.query ?? '',
@@ -116,7 +97,15 @@ export class ReportService {
       sort: filters?.sort ?? 'updated_desc',
     }
 
-    const filtered = filterTickets(scopedTickets, effectiveFilters, viewer, now)
+    const includesWorkload = viewer.isExecutive && (!requestedDepartment || requestedDepartment === 'all')
+    const [filtered, visibleTickets] = await Promise.all([
+      this.store.tickets.findSummaries({ viewer, filters: effectiveFilters, now }, {
+        eitherDepartment: viewer.isExecutive && requestedDepartment !== 'all' ? requestedDepartment : undefined,
+        receivingDepartment: !viewer.isExecutive && viewer.isDepartmentHead
+          ? requestedDepartment || primaryDepartment(viewer) : undefined,
+      }),
+      includesWorkload ? this.store.tickets.findMatching({ viewer, filters: DEFAULT_TICKET_FILTERS, now }) : undefined,
+    ])
 
     // 5. Aggregate metrics
     const statusCounts = countByStatus(filtered)
@@ -138,7 +127,7 @@ export class ReportService {
     let departmentReport: DepartmentReportRow[] | undefined
     let workload: DepartmentWorkload[] | undefined
 
-    if (viewer.isExecutive && (!requestedDepartment || requestedDepartment === 'all')) {
+    if (visibleTickets) {
       departmentReport = buildDepartmentReport(visibleTickets, now)
       workload = workloadByDepartment(visibleTickets)
     }

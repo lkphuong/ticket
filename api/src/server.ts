@@ -4,6 +4,7 @@ import { loadEnvironmentConfig, requireMongoUri } from './config/environment.ts'
 import { createDatabaseConnection } from './db/connection.ts'
 import { runMigrations } from './db/migrator.ts'
 import { DepartmentSyncService } from './identity/departmentSyncService.ts'
+import { MemberDirectoryService } from './identity/memberDirectoryService.ts'
 import { MssqlIdentityProvider } from './identity/mssqlIdentityProvider.ts'
 import { DeadlineService } from './notifications/deadlineService.ts'
 import { NotificationService } from './notifications/notificationService.ts'
@@ -23,7 +24,8 @@ const pushGateway = new FirebasePushGateway()
 if (!config.mssql) throw new Error('MSSQL_HOST, MSSQL_DATABASE, MSSQL_USER and MSSQL_PASSWORD must be set to start the API.')
 const identityProvider = new MssqlIdentityProvider(config.mssql)
 await new DepartmentSyncService(store.departments, identityProvider).syncAll()
-const notificationService = new NotificationService(store, undefined, () => new Date(), pushGateway)
+const memberDirectory = new MemberDirectoryService(identityProvider, store.members, config.headGroupCode)
+const notificationService = new NotificationService(store, undefined, () => new Date(), pushGateway, memberDirectory)
 const deadlineService = new DeadlineService(store, notificationService)
 
 // Activate hourly periodic scan in production process
@@ -35,6 +37,7 @@ const app = createApp(config, {
   deadlineService,
   pushGateway,
   identityProvider,
+  memberDirectory,
   sessionService: new MongoSessionService(connection.db),
 })
 

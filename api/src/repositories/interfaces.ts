@@ -1,4 +1,4 @@
-import type { Ticket, TicketFilters, Viewer } from '@vtdesk/domain'
+import type { Ticket, TicketFilters, TicketSummary, Viewer } from '@vtdesk/domain'
 
 export interface DbMember {
   id: string
@@ -30,6 +30,7 @@ export interface DbRequestTemplate {
 export interface DbNotification {
   id: string
   recipientUsername: string
+  recipientId?: string
   ticketId?: string
   type: string
   title: string
@@ -72,6 +73,12 @@ export interface DepartmentWithPrefix {
   readonly codePrefix: string
 }
 
+export interface TicketSummaryOptions {
+  readonly sorted?: boolean
+  readonly eitherDepartment?: string
+  readonly receivingDepartment?: string
+}
+
 export interface ITicketRepository {
   findById(id: string): Promise<Ticket | null>
   findAll(): Promise<Ticket[]>
@@ -83,6 +90,9 @@ export interface ITicketRepository {
   findPage(query: TicketQuery, page: TicketPageRequest): Promise<TicketPageResult>
   // Returns every ticket matching the query, for exports and aggregate reports
   findMatching(query: TicketQuery): Promise<Ticket[]>
+  findSummaries(query: TicketQuery, options?: TicketSummaryOptions): Promise<TicketSummary[]>
+  countWaitingOnViewer(viewer: Viewer): Promise<number>
+  countActiveForAssignee(assignee: Pick<DbMember, 'id' | 'name'>, department: string): Promise<number>
   // Counts tickets the person raised or handles, identified by member name
   countInvolvingMember(memberName: string): Promise<number>
   // Counts tickets sent from or received by the department
@@ -97,6 +107,8 @@ export interface ITicketRepository {
 
 export interface IMemberRepository {
   findById(id: string): Promise<DbMember | null>
+  findByIds(ids: readonly string[]): Promise<DbMember[]>
+  findAvatarsByIds(ids: readonly string[]): Promise<Map<string, string>>
   findByUsername(username: string): Promise<DbMember | null>
   findByEmail(email: string): Promise<DbMember | null>
   findByUsernames(usernames: readonly string[]): Promise<DbMember[]>
@@ -116,6 +128,7 @@ export interface IDepartmentRepository {
   findAllWithPrefix(): Promise<DepartmentWithPrefix[]>
   findCodePrefix(name: string): Promise<string | null>
   create(name: string, codePrefix: string): Promise<void>
+  createMany(departments: readonly DepartmentWithPrefix[]): Promise<void>
   // Renames and re-prefixes a department; records referencing the old name follow the new one
   update(currentName: string, next: { name: string; codePrefix: string }): Promise<void>
   delete(name: string): Promise<void>
@@ -128,14 +141,14 @@ export interface ITemplateRepository {
 }
 
 export interface INotificationRepository {
-  findByRecipient(recipientUsername: string): Promise<DbNotification[]>
+  findByRecipient(recipientUsername: string, recipientId?: string): Promise<DbNotification[]>
   findByTicketAndType(ticketId: string, type: string): Promise<DbNotification[]>
   // Returns the ids of tickets that already have a notification of the given type
   findExistingKeys(ticketIds: readonly string[], type: string): Promise<Set<string>>
   save(notification: DbNotification): Promise<void>
   saveMany(notifications: readonly DbNotification[]): Promise<void>
-  markAsRead(id: string): Promise<void>
-  markAllAsRead(recipientUsername: string): Promise<void>
+  markAsRead(id: string, recipientUsername?: string, recipientId?: string): Promise<void>
+  markAllAsRead(recipientUsername: string, recipientId?: string): Promise<void>
 }
 
 export interface IAuditLogRepository {
@@ -156,6 +169,7 @@ export interface ISlaRepository {
 }
 
 export interface DbDeviceToken {
+  readonly memberId?: string
   readonly id: string
   readonly username: string
   readonly token: string
@@ -164,10 +178,11 @@ export interface DbDeviceToken {
 
 export interface IDeviceTokenRepository {
   findByUsername(username: string): Promise<DbDeviceToken[]>
+  findByRecipients(memberIds: readonly string[], legacyUsernames: readonly string[]): Promise<DbDeviceToken[]>
   findByUsernames(usernames: readonly string[]): Promise<DbDeviceToken[]>
   findAll(): Promise<DbDeviceToken[]>
   save(deviceToken: DbDeviceToken): Promise<void>
-  deleteByToken(token: string): Promise<void>
+  deleteByToken(token: string, memberId?: string): Promise<void>
   deleteByTokens(tokens: readonly string[]): Promise<void>
 }
 

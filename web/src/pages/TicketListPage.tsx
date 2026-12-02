@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useAuth } from '../state/useAuth.ts'
+import { ticketQueryKey } from '../state/useTicketQueries.ts'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SakugaProgress } from '../components/sakuga/SakugaProgress.tsx'
 import { useSakugaProgress } from '../components/sakuga/useSakugaProgress.ts'
@@ -11,21 +14,17 @@ import { PageHeader } from '../components/ui/PageHeader.tsx'
 import { TicketFilters } from '../components/tickets/TicketFilters.tsx'
 import { TicketRow } from '../components/tickets/TicketRow.tsx'
 import { apiClient } from '../lib/apiClient.ts'
-import type { PageMeta } from '../lib/apiClient.ts'
 import { triggerCsvDownload } from '../lib/ticketExport.ts'
 import { DEFAULT_TICKET_FILTERS } from '../lib/ticketFilters.ts'
-import type { AssignmentFilter, DueFilter, TicketFilters as TicketFiltersState } from '../lib/ticketFilters.ts'
 import { isWaitingOnViewer } from '../lib/ticketInbox.ts'
-import { ticketListViewerKey, toTicketFilterParams, toTicketListParams } from '../lib/ticketListQuery.ts'
+import { readTicketListView, ticketListViewerKey, toTicketFilterParams, toTicketListParams, writeTicketListSearch } from '../lib/ticketListQuery.ts'
 import type { TicketListView } from '../lib/ticketListQuery.ts'
 import { useToast } from '../lib/toastContext.ts'
 import { useDebouncedValue } from '../lib/useDebouncedValue.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
 import { useTickets } from '../state/useTickets.ts'
-import type { Ticket } from '../domain/ticket.ts'
 
 const SEARCH_DEBOUNCE_MS = 300
-const DEFAULT_PAGE_SIZE = 20
 const LOAD_ERROR_FALLBACK = 'Không thể tải danh sách yêu cầu. Vui lòng thử lại.'
 
 const LIST_DESCRIPTIONS = {
@@ -40,62 +39,33 @@ const EMPTY_SCOPE_MESSAGES = {
   assigned: 'Bạn chưa được giao yêu cầu nào.',
 } as const
 
-type ListResult =
-  | { key: string; tickets: Ticket[]; meta: PageMeta }
-  | { key: string; error: string }
-
 export function TicketListPage() {
   const { viewer } = useTickets()
+  const { sessionScope } = useAuth()
   const { notify } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
-  const searchParams = new URLSearchParams(location.search)
-  const savedView = location.state as TicketListView | null
-  const viewerId = ticketListViewerKey(viewer)
-  const view: TicketListView = savedView?.viewerId === viewerId ? savedView : {
-    viewerId,
-    filters: {
-      ...DEFAULT_TICKET_FILTERS,
-      department: (searchParams.get('department') as TicketFiltersState['department']) || 'all',
-      due: (searchParams.get('due') as DueFilter) || 'all',
-      assignment: (searchParams.get('assignment') as AssignmentFilter) || 'all',
-    },
-    page: 1,
-    limit: DEFAULT_PAGE_SIZE,
-  }
+  const view = readTicketListView(location.search, ticketListViewerKey(viewer))
   const { filters, page, limit } = view
   const listPath = location.pathname + location.search
-  const [result, setResult] = useState<ListResult | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const exportProgress = useSakugaProgress()
   const isExporting = exportProgress.value !== null
   const [now] = useState(() => new Date())
 
   const query = filters.query.trim()
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS)
-  const requestKey = query === debouncedQuery ? JSON.stringify(toTicketListParams(filters, page, limit)) : null
-  const resultKey = JSON.stringify([viewerId, requestKey, reloadKey])
-  const currentResult = result?.key === resultKey ? result : null
-  const ready = currentResult && 'meta' in currentResult ? currentResult : null
+  const params = toTicketListParams(filters, page, limit)
+  const list = useQuery({
+    queryKey: ticketQueryKey(sessionScope, 'list', params),
+    queryFn: ({ signal }) => apiClient.tickets.list(params, signal),
+    enabled: query === debouncedQuery,
+  })
+  const currentResult = list.data
   const hasFilters = Object.keys(toTicketFilterParams({ ...filters, scope: 'all', sort: 'updated_desc' })).length > 0
-  const canExport = Boolean(ready?.meta.total) && !isExporting
-
-  useEffect(() => {
-    if (requestKey === null) return
-    const controller = new AbortController()
-    apiClient.tickets
-      .list(JSON.parse(requestKey), controller.signal)
-      .then(({ tickets, ...meta }) => {
-        if (!controller.signal.aborted) setResult({ key: resultKey, tickets, meta })
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setResult({ key: resultKey, error: err instanceof Error ? err.message : LOAD_ERROR_FALLBACK })
-      })
-    return () => controller.abort()
-  }, [requestKey, resultKey])
+  const canExport = Boolean(currentResult?.total) && !isExporting
 
   function updateView(next: Partial<TicketListView>) {
-    navigate(listPath, { replace: true, state: { ...view, ...next } })
+    navigate({ pathname: location.pathname, search: writeTicketListSearch({ ...view, ...next }) }, { replace: true })
   }
 
   function resetFilters() {
@@ -138,14 +108,14 @@ export function TicketListPage() {
       {exportProgress.value !== null && (
         <SakugaProgress label="Đang chuẩn bị báo cáo CSV" value={exportProgress.value} onDone={exportProgress.onDone} />
       )}
-      {!currentResult ? (
+      {query !== debouncedQuery || list.isPending ? (
         <LoadingSkeleton label="Đang tải danh sách yêu cầu" />
-      ) : 'error' in currentResult ? (
-        <ErrorState title="Không tải được danh sách yêu cầu" description={currentResult.error} onRetry={() => setReloadKey((key) => key + 1)} />
+      ) : !currentResult ? (
+        <ErrorState title="Không tải được danh sách yêu cầu" description={list.error?.message ?? LOAD_ERROR_FALLBACK} onRetry={() => void list.refetch()} />
       ) : (
         <section aria-label="Kết quả yêu cầu" className="manga-panel">
           <div className="rounded-t-[11px] border-b-[2.5px] border-ink bg-accent-100 px-4 py-2.5 text-xs font-semibold text-ink">
-            <span role="status">{currentResult.meta.total} yêu cầu</span>
+            <span role="status">{currentResult.total} yêu cầu</span>
           </div>
           {currentResult.tickets.length === 0 ? (
             <div className="overflow-hidden rounded-b-[11px]">
@@ -172,9 +142,9 @@ export function TicketListPage() {
               ))}
             </ul>
           )}
-          {currentResult.meta.total > 10 && (
+          {currentResult.total > 10 && (
             <Pagination
-              {...currentResult.meta}
+              {...currentResult}
               onPageChange={(nextPage) => updateView({ page: nextPage })}
               onLimitChange={(nextLimit) => updateView({ limit: nextLimit, page: 1 })}
             />

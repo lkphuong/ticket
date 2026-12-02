@@ -12,6 +12,16 @@ async function migrateMemberDepartmentsToList(db: Db): Promise<string> {
   // The previous single-field index would be rebuilt for nothing, so it is dropped when it still exists
   const membersExist = await db.listCollections({ name: COLLECTION_NAMES.MEMBERS }, { nameOnly: true }).hasNext()
   if (membersExist && (await members.indexExists('department_1'))) await members.dropIndex('department_1')
+  if (membersExist) {
+    const indexes = await members.indexes()
+    if (indexes.some((index) => index.name === 'username_1' && index.unique)) {
+      try {
+        await members.dropIndex('username_1')
+      } catch (error) {
+        if (!(error && typeof error === 'object' && 'code' in error && error.code === 27)) throw error
+      }
+    }
+  }
   return 'migrate:members.departments'
 }
 

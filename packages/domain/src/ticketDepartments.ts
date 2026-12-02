@@ -1,6 +1,8 @@
+import { isRequester } from './ticketVisibility.ts'
 import type { Department, Ticket } from './ticket.ts'
 
 export interface DepartmentMember {
+  readonly id?: string
   readonly name: string
   readonly departments: readonly string[]
 }
@@ -17,7 +19,7 @@ export function primaryDepartment(member: Pick<DepartmentMember, 'departments'>)
 
 // Acts for the department the ticket ties the person to: sender side for the requester, receiving side otherwise
 export function resolveActorDepartment(ticket: Ticket, actor: DepartmentMember): Department {
-  if (ticket.requesterName === actor.name) return ticket.fromDepartment
+  if (isRequester(ticket, actor)) return ticket.fromDepartment
   if (belongsToDepartment(actor, ticket.toDepartment)) return ticket.toDepartment
   if (belongsToDepartment(actor, ticket.fromDepartment)) return ticket.fromDepartment
   return (actor.departments[0] as Department | undefined) ?? ticket.toDepartment

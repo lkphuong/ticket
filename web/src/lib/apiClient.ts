@@ -1,3 +1,4 @@
+import type { TicketOverview } from '@vtdesk/domain'
 // High performance HTTP client connecting the frontend application to the REST API
 
 import type { NewTicketInput, Ticket, TicketAttachment, TicketPriority, TicketStatus } from '../domain/ticket.ts'
@@ -26,6 +27,8 @@ export interface PageMeta {
 }
 
 export interface DirectoryMember {
+  readonly id: string
+  readonly employeeCode?: string
   readonly username: string
   readonly name: string
   readonly departments: readonly string[]
@@ -83,7 +86,7 @@ function parseRetryAfterSeconds(value: unknown): number | undefined {
   return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined
 }
 
-let inMemoryToken: string | null = null
+let inMemoryToken: string | null | undefined
 let sessionExpiredHandler: (() => void) | null = null
 
 // Lets the auth layer react once when the API rejects a stored session token
@@ -115,6 +118,8 @@ function toVietnameseErrorMessage(status: number, message?: string, errors?: Rec
     case 429:
       // Conflict, expiry, lockout and rate limit messages carry the recovery step for the user
       return message || 'Yêu cầu chưa thể thực hiện lúc này. Vui lòng thử lại sau.'
+    case 503:
+      return message || 'Máy chủ tạm thời không khả dụng. Vui lòng thử lại sau.'
     case 500:
     default:
       return 'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.'
@@ -122,14 +127,31 @@ function toVietnameseErrorMessage(status: number, message?: string, errors?: Rec
 }
 
 export function getStoredSessionToken(): string | null {
+  if (inMemoryToken !== undefined) return inMemoryToken
   try {
-    if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(TOKEN_KEY) || sessionStorage?.getItem(TOKEN_KEY) || inMemoryToken
-    }
+    inMemoryToken = localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY)
   } catch {
-    // Gracefully handle restricted storage contexts
+    inMemoryToken = null
   }
   return inMemoryToken
+}
+
+export function subscribeToSessionChanges(onChange: (hasSession: boolean) => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== TOKEN_KEY || event.storageArea !== localStorage) return
+    const token = event.newValue
+    if (localStorage.getItem(TOKEN_KEY) !== token || token === inMemoryToken) return
+    inMemoryToken = token
+    try {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token)
+      else sessionStorage.removeItem(TOKEN_KEY)
+    } catch {
+      // The current tab can keep its session in memory.
+    }
+    onChange(Boolean(token))
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
 }
 
 export function setStoredSessionToken(token: string | null): void {
@@ -203,7 +225,8 @@ export class ApiClient {
     let response: Response
     try {
       response = await fetch(url, { ...options, headers })
-    } catch {
+    } catch (error) {
+      if (options.signal?.aborted) throw error
       throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra đường truyền mạng.', 0)
     }
 
@@ -227,7 +250,10 @@ export class ApiClient {
 
     if (!response.ok) {
       // Auth endpoints report their own credential failures, so only data calls signal an expired session
-      if (response.status === 401 && token && sessionExpiredHandler && !endpoint.startsWith('/auth/')) sessionExpiredHandler()
+      if (token && token === getStoredSessionToken() &&
+          ((response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/logout') || (response.status === 403 && endpoint === '/auth/me'))) {
+        sessionExpiredHandler?.()
+      }
       const message = toVietnameseErrorMessage(response.status, payload?.message, payload?.errors)
       const retryAfterSeconds = parseRetryAfterSeconds(payload?.retryAfterSeconds ?? response.headers.get('retry-after'))
       throw new ApiError(message, response.status, payload?.error, payload?.errors, retryAfterSeconds)
@@ -246,15 +272,16 @@ export class ApiClient {
       return data
     },
 
-    me: async (): Promise<{ user: UserSessionProfile }> => {
-      return this.request<{ user: UserSessionProfile }>('/auth/me', { method: 'GET' })
+    me: async (signal?: AbortSignal): Promise<{ user: UserSessionProfile }> => {
+      return this.request<{ user: UserSessionProfile }>('/auth/me', { method: 'GET', signal })
     },
 
     logout: async (): Promise<void> => {
+      const token = getStoredSessionToken()
       try {
         await this.request('/auth/logout', { method: 'POST' })
       } finally {
-        setStoredSessionToken(null)
+        if (token === getStoredSessionToken()) setStoredSessionToken(null)
       }
     },
 
@@ -266,8 +293,8 @@ export class ApiClient {
       })
     },
 
-    getDepartments: async (): Promise<PublicDepartmentsResponse> => {
-      return this.request<PublicDepartmentsResponse>('/auth/departments', { method: 'GET' })
+    getDepartments: async (signal?: AbortSignal): Promise<PublicDepartmentsResponse> => {
+      return this.request<PublicDepartmentsResponse>('/auth/departments', { method: 'GET', signal })
     },
   }
 
@@ -283,8 +310,17 @@ export class ApiClient {
       return this.request(`/tickets${query ? `?${query}` : ''}`, { method: 'GET', signal })
     },
 
-    get: async (id: string): Promise<{ ticket: Ticket; timeline: any[]; activityLog: any[]; permissions: any }> => {
-      return this.request(`/tickets/${encodeURIComponent(id)}`, { method: 'GET' })
+    get: async (id: string, signal?: AbortSignal): Promise<{ ticket: Ticket; timeline: any[]; activityLog: any[]; permissions: any }> => {
+      return this.request(`/tickets/${encodeURIComponent(id)}`, { method: 'GET', signal })
+    },
+
+    waitingCount: async (signal?: AbortSignal): Promise<{ waitingCount: number }> => {
+      return this.request('/tickets/overview?badge=1', { method: 'GET', signal })
+    },
+
+    overview: async (params: Record<string, string | number>, signal?: AbortSignal): Promise<TicketOverview> => {
+      const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]))
+      return this.request(`/tickets/overview?${query}`, { method: 'GET', signal })
     },
 
     create: async (input: NewTicketInput): Promise<{ ticket: Ticket }> => {
@@ -294,10 +330,10 @@ export class ApiClient {
       })
     },
 
-    assign: async (id: string, assigneeName: string): Promise<{ ticket: Ticket }> => {
+    assign: async (id: string, selection: string | { assigneeId: string }): Promise<{ ticket: Ticket }> => {
       return this.request(`/tickets/${encodeURIComponent(id)}/assign`, {
         method: 'PATCH',
-        body: JSON.stringify({ assigneeName }),
+        body: JSON.stringify(typeof selection === 'string' ? { assigneeName: selection } : selection),
       })
     },
 
@@ -397,25 +433,28 @@ export class ApiClient {
     uploadAll: (files: File[]): Promise<TicketAttachment[]> => Promise.all(files.map((file) => this.attachments.upload(file))),
 
     // The session token travels in a header, so content is fetched as a blob instead of linked directly
-    fetchContent: async (id: string, forDownload = false): Promise<Blob> => {
+    fetchContent: async (id: string, forDownload = false, signal?: AbortSignal): Promise<Blob> => {
       const token = getStoredSessionToken()
       const query = forDownload ? '?download=1' : ''
       let response: Response
       try {
         response = await fetch(`${this.baseUrl}/attachments/${encodeURIComponent(id)}${query}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal,
         })
-      } catch {
+      } catch (error) {
+        if (signal?.aborted) throw error
         throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra đường truyền mạng.', 0)
       }
+      if (response.status === 401 && token && token === getStoredSessionToken()) sessionExpiredHandler?.()
       if (!response.ok) throw new ApiError(toVietnameseErrorMessage(response.status), response.status)
       return response.blob()
     },
   }
 
   readonly notifications = {
-    list: async (): Promise<{ notifications: AppNotification[]; unreadCount: number }> => {
-      return this.request('/notifications', { method: 'GET' })
+    list: async (signal?: AbortSignal): Promise<{ notifications: AppNotification[]; unreadCount: number }> => {
+      return this.request('/notifications', { method: 'GET', signal })
     },
     markRead: async (id: string): Promise<void> => {
       await this.request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' })
@@ -437,8 +476,8 @@ export class ApiClient {
   }
 
   readonly members = {
-    directory: async (): Promise<{ members: DirectoryMember[] }> => {
-      return this.request('/members/directory', { method: 'GET' })
+    directory: async (signal?: AbortSignal): Promise<{ members: DirectoryMember[] }> => {
+      return this.request('/members/directory', { method: 'GET', signal })
     },
   }
 

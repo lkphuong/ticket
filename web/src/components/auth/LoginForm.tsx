@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { ApiError } from "../../lib/apiClient.ts";
 import { useToast } from "../../lib/toastContext.ts";
 import { useAuth } from "../../state/useAuth.ts";
@@ -34,30 +34,30 @@ function describeLoginFailure(error: unknown): string {
 export function LoginForm() {
   const { login, sessionExpired } = useAuth();
   const { notify } = useToast();
-  const [saleCode, setSaleCode] = useState("");
-  const [pin, setPin] = useState("");
+  const { control, handleSubmit, resetField, setError, formState } = useForm({ defaultValues: { saleCode: "", pin: "" } });
+  const [saleCode, pin] = useWatch({ control, name: ["saleCode", "pin"] });
   const progress = useSakugaProgress();
-  const isSubmitting = progress.value !== null;
+  const isSubmitting = formState.isSubmitting || progress.value !== null;
 
   useEffect(() => {
     if (sessionExpired) notify(SESSION_EXPIRED_MESSAGE, "info");
   }, [sessionExpired, notify]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const submit = handleSubmit(async ({ saleCode, pin }) => {
     if (!saleCode.trim() || !pin || !progress.start()) return;
     try {
       await login(saleCode.trim(), pin, progress.finish);
     } catch (error: unknown) {
       notify(describeLoginFailure(error), "error");
-      setPin("");
+      resetField("pin");
+      if (error instanceof ApiError && error.code === UNAUTHORIZED_CODE) setError("pin", { message: INVALID_CREDENTIALS_MESSAGE });
     } finally {
       progress.reset();
     }
-  }
+  });
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 className="font-display text-3xl text-ink">Đăng nhập</h2>
         <p className="text-sm text-ink-muted">
@@ -66,48 +66,54 @@ export function LoginForm() {
       </div>
 
       <FormField id="sale-code" label="Mã nhân viên">
-        <SakugaTextField
-          label="Mã nhân viên"
-          type="text"
-          name="sale-code"
-          autoComplete="username"
-          value={saleCode}
-          onChange={setSaleCode}
-          fallback={
-            <input
-              id="sale-code"
-              type="text"
-              required
-              autoFocus
-              autoComplete="username"
-              value={saleCode}
-              onChange={(event) => setSaleCode(event.target.value)}
-              className={CONTROL_CLASS}
-            />
-          }
-        />
+        <Controller control={control} name="saleCode" render={({ field }) => (
+          <SakugaTextField
+            label="Mã nhân viên"
+            type="text"
+            name="sale-code"
+            autoComplete="username"
+            value={field.value}
+            onChange={field.onChange}
+            fallback={
+              <input
+                id="sale-code"
+                type="text"
+                ref={field.ref}
+                required
+                autoFocus
+                autoComplete="username"
+                value={field.value}
+                onChange={field.onChange}
+                className={CONTROL_CLASS}
+              />
+            }
+          />
+        )} />
       </FormField>
 
-      <FormField id="pin" label="Mật khẩu">
-        <SakugaTextField
-          label="Mật khẩu"
-          type="password"
-          name="pin"
-          autoComplete="current-password"
-          value={pin}
-          onChange={setPin}
-          fallback={
-            <input
-              id="pin"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={pin}
-              onChange={(event) => setPin(event.target.value)}
-              className={CONTROL_CLASS}
-            />
-          }
-        />
+      <FormField id="pin" label="Mật khẩu" error={formState.errors.pin?.message}>
+        <Controller control={control} name="pin" render={({ field }) => (
+          <SakugaTextField
+            label="Mật khẩu"
+            type="password"
+            name="pin"
+            autoComplete="current-password"
+            value={field.value}
+            onChange={field.onChange}
+            fallback={
+              <input
+                id="pin"
+                type="password"
+                ref={field.ref}
+                required
+                autoComplete="current-password"
+                value={field.value}
+                onChange={field.onChange}
+                className={CONTROL_CLASS}
+              />
+            }
+          />
+        )} />
       </FormField>
 
       <SakugaSubmitButton fullWidth disabled={isSubmitting || saleCode.trim() === "" || pin === ""}>

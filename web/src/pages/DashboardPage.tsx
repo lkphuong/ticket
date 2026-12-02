@@ -1,12 +1,13 @@
+import { useTicketOverview } from '../state/useTicketQueries.ts'
+import type { InboxReason } from '@vtdesk/domain'
+import { ErrorState } from '../components/ui/ErrorState.tsx'
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton.tsx'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { belongsToDepartment, isActiveTicket, isTicketOverdue } from '../domain/ticket.ts'
-import { buildDashboardKpis } from '../lib/dashboardSummary.ts'
-import { describePeriod, filterTicketsByPeriod, listTicketYears } from '../lib/dashboardPeriod.ts'
+import { describePeriod } from '../lib/dashboardPeriod.ts'
 import { parseDashboardFilters, serializeDashboardFilters } from '../lib/dashboardFilters.ts'
 import type { DashboardFilterState } from '../lib/dashboardFilters.ts'
 import { scopeViewerToDepartment, summarizeDepartments } from '../lib/departmentSummary.ts'
-import { buildInbox } from '../lib/ticketInbox.ts'
 import { getViewerRole } from '../lib/viewerRole.ts'
 import { EmptyState } from '../components/ui/EmptyState.tsx'
 import { PageHeader } from '../components/ui/PageHeader.tsx'
@@ -25,22 +26,23 @@ const ROLE_DESCRIPTIONS = {
 } as const
 
 export function DashboardPage() {
-  const { tickets: visibleTickets, viewer: accountViewer } = useTickets()
+  const { viewer: accountViewer } = useTickets()
   const [searchParams, setSearchParams] = useSearchParams()
   const [now] = useState(() => new Date())
   const filters = useMemo(() => parseDashboardFilters(searchParams), [searchParams])
   const period = useMemo(() => ({ year: filters.year, month: filters.month }), [filters.year, filters.month])
-  const years = useMemo(() => listTicketYears(visibleTickets, now), [visibleTickets, now])
-  // Every figure on the page follows the chosen filters, so the viewer and the tickets are narrowed once here
+  const [inboxPages, setInboxPages] = useState<Partial<Record<InboxReason, number>>>({})
+  const overview = useTicketOverview({ ...Object.fromEntries(serializeDashboardFilters(filters)), ...inboxPages })
   const viewer = useMemo(() => scopeViewerToDepartment(accountViewer, filters.department), [accountViewer, filters.department])
-  const tickets = useMemo(() => filterTicketsByPeriod(visibleTickets, period), [visibleTickets, period])
   const role = getViewerRole(viewer)
 
   function handleFiltersChange(change: Partial<DashboardFilterState>) {
+    setInboxPages({})
     setSearchParams(serializeDashboardFilters({ ...filters, ...change }), { replace: true })
   }
 
   function handleFiltersReset() {
+    setInboxPages({})
     setSearchParams(new URLSearchParams(), { replace: true })
   }
 
@@ -48,33 +50,38 @@ export function DashboardPage() {
     viewer.departments.length === 1 && accountViewer.departments.length > 1 ? viewer.departments[0] : '',
     describePeriod(period),
   ].filter(Boolean)
-  const inbox = buildInbox(tickets, viewer)
-  const activeTickets = tickets.filter(isActiveTicket)
-  const departmentQueue = tickets.filter((ticket) => isActiveTicket(ticket) && belongsToDepartment(viewer, ticket.toDepartment))
-  const departmentTickets = tickets.filter((ticket) => belongsToDepartment(viewer, ticket.toDepartment))
-  // Heads watch the whole department; members watch what involves them
-  const overdueScope = role === 'head' ? departmentTickets : tickets
-  const overdueTickets = overdueScope.filter((ticket) => isTicketOverdue(ticket, now))
-  const kpis = buildDashboardKpis(role, tickets, viewer, now)
+  const { data } = overview
+  const years = data?.years ?? [String(now.getFullYear())]
 
   const inboxPanel = (
     <Panel title="Việc chờ bạn xử lý">
-      {inbox.length === 0 ? (
+      {!data?.inbox.length ? (
         <EmptyState
           title="Không có việc nào đang chờ bạn"
           description="Khi có yêu cầu cần bạn phân công, xử lý chuyên môn hoặc xác nhận kết quả, chúng sẽ xuất hiện tại đây."
         />
       ) : (
-        inbox.map((group) => (
+        data.inbox.map((group) => (
           <div key={group.reason} className="border-b border-line last:border-b-0">
-            <h3 className="bg-ink px-4 py-1.5 font-sans text-sm font-extrabold tracking-wide text-pop">
-              {group.label} ({group.tickets.length})
+            <h3 className="bg-nav px-4 py-1.5 font-sans text-sm font-extrabold tracking-wide text-ochre-500">
+              {group.label} ({group.total})
             </h3>
             <ul className="divide-y divide-line">
               {group.tickets.map((ticket) => (
                 <TicketRow key={ticket.id} ticket={ticket} now={now} waitingOnViewer />
               ))}
             </ul>
+            {group.total > group.pageSize && (
+              <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2">
+                <Button variant="secondary" size="sm" disabled={group.page <= 1} onClick={() => setInboxPages((pages) => ({ ...pages, [group.reason]: group.page - 1 }))}>
+                  Trước
+                </Button>
+                <span className="text-xs">{group.page} / {Math.ceil(group.total / group.pageSize)}</span>
+                <Button variant="secondary" size="sm" disabled={group.page * group.pageSize >= group.total} onClick={() => setInboxPages((pages) => ({ ...pages, [group.reason]: group.page + 1 }))}>
+                  Sau
+                </Button>
+              </div>
+            )}
           </div>
         ))
       )}
@@ -86,7 +93,8 @@ export function DashboardPage() {
       title={`Hàng đợi ${summarizeDepartments(viewer.departments)}`}
       emptyTitle="Hàng đợi phòng ban đang trống"
       emptyDescription="Phòng bạn hiện không có yêu cầu nào chưa xử lý."
-      tickets={departmentQueue}
+      tickets={data?.departmentQueue.tickets ?? []}
+      total={data?.departmentQueue.total ?? 0}
       viewer={viewer}
       now={now}
     />
@@ -97,7 +105,8 @@ export function DashboardPage() {
       title="Yêu cầu liên quan đến bạn"
       emptyTitle="Bạn chưa có yêu cầu nào đang mở"
       emptyDescription="Các yêu cầu bạn đã gửi hoặc được phân công xử lý sẽ hiển thị tại đây."
-      tickets={activeTickets}
+      tickets={data?.active.tickets ?? []}
+      total={data?.active.total ?? 0}
       viewer={viewer}
       now={now}
     />
@@ -108,7 +117,8 @@ export function DashboardPage() {
       title="Yêu cầu quá hạn SLA"
       emptyTitle="Không có yêu cầu quá hạn"
       emptyDescription="Mọi yêu cầu đang mở đều còn trong thời hạn cam kết."
-      tickets={overdueTickets}
+      tickets={data?.overdue.tickets ?? []}
+      total={data?.overdue.total ?? 0}
       viewer={viewer}
       now={now}
     />
@@ -133,15 +143,18 @@ export function DashboardPage() {
         </p>
       )}
 
+      {overview.isPending ? <LoadingSkeleton label="Đang tải tổng quan" /> : !data ? (
+        <ErrorState title="Không tải được tổng quan" description={overview.error?.message ?? 'Vui lòng thử lại.'} onRetry={() => void overview.refetch()} />
+      ) : <>
       <dl className="mb-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi, index) => (
-          <KpiCard key={kpi.key} kpi={kpi} featured={index === 0 && kpis.length === 3} />
+        {data.kpis.map((kpi, index) => (
+          <KpiCard key={kpi.key} kpi={kpi} featured={index === 0 && data.kpis.length === 3} />
         ))}
       </dl>
 
       {role === 'head' && (
         <div className="mb-10">
-          <StatusBreakdown title={`Phân bổ yêu cầu ${summarizeDepartments(viewer.departments)}`} tickets={departmentTickets} />
+          <StatusBreakdown title={`Phân bổ yêu cầu ${summarizeDepartments(viewer.departments)}`} counts={data.statusCounts} />
         </div>
       )}
 
@@ -162,6 +175,7 @@ export function DashboardPage() {
           </>
         )}
       </div>
+      </>}
     </>
   )
 }

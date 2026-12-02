@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { isActiveTicket } from '../../domain/ticket.ts'
-import type { Ticket } from '../../domain/ticket.ts'
+import type { TicketSummary } from '../../domain/ticket.ts'
 import type { TicketListReturn } from '../../lib/ticketListQuery.ts'
 import { calculateTicketSla } from '../../lib/ticketSla.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -10,7 +10,7 @@ import { PriorityBadge } from './PriorityBadge.tsx'
 import { StatusBadge } from './StatusBadge.tsx'
 
 interface TicketRowProps {
-  ticket: Ticket
+  ticket: TicketSummary
   now: Date
   waitingOnViewer: boolean
   returnToList?: TicketListReturn
@@ -20,7 +20,7 @@ interface TicketRowProps {
 const ROW_GRID_CLASSES =
   'grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[3rem_minmax(0,1fr)_auto]'
 
-function AssigneeLine({ ticket }: { ticket: Ticket }) {
+function AssigneeLine({ ticket }: { ticket: TicketSummary }) {
   if (!ticket.assigneeName) {
     if (!isActiveTicket(ticket)) return null
     return <span className="rounded border border-ochre-500/30 bg-ochre-100 px-1.5 py-0.5 text-[11px] font-semibold text-ochre-800">Chờ phân công</span>

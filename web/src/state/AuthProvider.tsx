@@ -1,105 +1,116 @@
-// Authentication context provider backed by persistent session storage and the backend API
-
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Department, Viewer } from '../domain/ticket.ts'
-import { apiClient, getStoredSessionToken, setSessionExpiredHandler, setStoredSessionToken } from '../lib/apiClient.ts'
+import { apiClient, getStoredSessionToken, setSessionExpiredHandler, setStoredSessionToken, subscribeToSessionChanges } from '../lib/apiClient.ts'
 import type { UserSessionProfile } from '../lib/apiClient.ts'
 import { AuthContext } from './authContext.ts'
-import type { AuthContextValue } from './authContext.ts'
 
-interface AuthProviderProps {
-  children: ReactNode
-}
-
-// Maps user profile received from API into domain Viewer
 function toViewer(user: UserSessionProfile): Viewer {
   return {
-    id: user.id,
-    username: user.username,
-    name: user.name,
-    departments: [...user.departments] as Department[],
-    role: user.role,
-    isDepartmentHead: user.isDepartmentHead,
-    avatarAttachmentId: user.avatarAttachmentId,
+    id: user.id, username: user.username, name: user.name, departments: [...user.departments] as Department[],
+    role: user.role, isDepartmentHead: user.isDepartmentHead, avatarAttachmentId: user.avatarAttachmentId,
   }
 }
 
-export function AuthProvider({ children }: AuthProviderProps) {
-  const [viewer, setViewer] = useState<Viewer | null>(null)
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredSessionToken()))
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const client = useQueryClient()
+  const [hasSession, setHasSession] = useState(() => Boolean(getStoredSessionToken()))
   const [sessionExpired, setSessionExpired] = useState(false)
+  const [generation, setGeneration] = useState(0)
+  const sessionKey = ['session', generation] as const
+  const profile = useQuery({
+    queryKey: sessionKey,
+    queryFn: async ({ signal }) => (await apiClient.auth.me(signal)).user,
+    enabled: hasSession,
+    refetchInterval: 60_000,
+  })
 
-  // Returns the viewer to the login page when the API rejects the session mid-use
+  const endSession = useCallback((expired: boolean) => {
+    setGeneration((value) => value + 1)
+    setStoredSessionToken(null)
+    setHasSession(false)
+    setSessionExpired(expired)
+    void client.cancelQueries()
+    client.clear()
+  }, [client])
+
   useEffect(() => {
-    setSessionExpiredHandler(() => {
-      setStoredSessionToken(null)
-      setViewer(null)
-      setSessionExpired(true)
+    setSessionExpiredHandler(() => endSession(true))
+    const unsubscribe = subscribeToSessionChanges((active) => {
+      void client.cancelQueries()
+      client.clear()
+      setGeneration((value) => value + 1)
+      setHasSession(active)
+      setSessionExpired(false)
     })
-    return () => setSessionExpiredHandler(null)
-  }, [])
-
-  // Restores authenticated session on initial page load
-  useEffect(() => {
-    const token = getStoredSessionToken()
-    if (!token) return
-
-    let isMounted = true
-    apiClient.auth
-      .me()
-      .then((res) => {
-        if (isMounted) {
-          setViewer(toViewer(res.user))
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setStoredSessionToken(null)
-          setViewer(null)
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      })
-
     return () => {
-      isMounted = false
+      unsubscribe()
+      setSessionExpiredHandler(null)
     }
-  }, [])
+  }, [client, endSession])
 
-  const login = useCallback(async (usernameRaw: string, passwordRaw: string, beforeCommit?: () => Promise<void>): Promise<boolean> => {
-    const res = await apiClient.auth.login(usernameRaw, passwordRaw)
+  const loginMutation = useMutation({
+    mutationFn: ({ username, password }: { username: string; password: string }) => apiClient.auth.login(username, password),
+    gcTime: 0,
+  })
+  const logoutMutation = useMutation({ mutationFn: apiClient.auth.logout })
+  const avatarMutation = useMutation({ mutationFn: apiClient.auth.updateAvatar })
+
+  async function login(username: string, password: string, beforeCommit?: () => Promise<void>): Promise<boolean> {
+    const result = await loginMutation.mutateAsync({ username, password })
     await beforeCommit?.()
+    if (result.token !== getStoredSessionToken()) return false
+    const nextGeneration = generation + 1
+    await client.cancelQueries()
+    if (result.token !== getStoredSessionToken()) return false
+    client.clear()
+    client.setQueryData(['session', nextGeneration], result.user)
+    setGeneration(nextGeneration)
     setSessionExpired(false)
-    setViewer(toViewer(res.user))
+    setHasSession(true)
     return true
-  }, [])
+  }
 
-  const logout = useCallback(async (): Promise<void> => {
+  async function logout(): Promise<void> {
+    if (logoutMutation.isPending) return
+    const token = getStoredSessionToken()
+    const logoutRequest = logoutMutation.mutateAsync()
     try {
-      await apiClient.auth.logout()
+      await logoutRequest
+    } catch {
+      // The local session ends even if its server-side revocation failed.
     } finally {
-      setViewer(null)
+      const current = getStoredSessionToken()
+      if (!current || current === token) endSession(false)
     }
-  }, [])
+  }
 
-  const refreshViewer = useCallback(async (): Promise<void> => {
-    const res = await apiClient.auth.me()
-    setViewer(toViewer(res.user))
-  }, [])
+  async function updateAvatar(id: string | null): Promise<void> {
+    const token = getStoredSessionToken()
+    const result = await avatarMutation.mutateAsync(id)
+    if (!token || token !== getStoredSessionToken()) return
+    client.setQueryData(sessionKey, result.user)
+    await client.invalidateQueries({ queryKey: ['private'], predicate: ({ queryKey }) => queryKey[2] === 'members' })
+  }
 
-  const updateAvatar = useCallback(async (avatarAttachmentId: string | null): Promise<void> => {
-    const res = await apiClient.auth.updateAvatar(avatarAttachmentId)
-    setViewer(toViewer(res.user))
-  }, [])
+  const viewer = hasSession && profile.data ? toViewer(profile.data) : null
+  const sessionScope = JSON.stringify([generation, viewer?.id, viewer?.username, viewer?.name, viewer?.role, viewer?.departments])
+  useEffect(() => {
+    client.removeQueries({
+      queryKey: ['private'],
+      predicate: ({ queryKey }) => queryKey[1] !== sessionScope,
+    })
+  }, [client, sessionScope])
 
-  const value = useMemo<AuthContextValue>(
-    () => ({ viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar }),
-    [viewer, isLoading, sessionExpired, login, logout, refreshViewer, updateAvatar],
+  return (
+    <AuthContext.Provider value={{
+      viewer, sessionScope, sessionExpired,
+      isLoading: hasSession && profile.isPending,
+      error: hasSession && !viewer && profile.isError ? profile.error.message : null,
+      login, logout, updateAvatar,
+      refreshViewer: async () => { await profile.refetch() },
+    }}>
+      {children}
+    </AuthContext.Provider>
   )
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

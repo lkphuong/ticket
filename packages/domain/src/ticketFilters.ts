@@ -1,4 +1,5 @@
 import { isActiveTicket, isTicketOverdue } from './ticket.ts'
+import { isAssignee, isRequester } from './ticketVisibility.ts'
 import { belongsToDepartment } from './ticketDepartments.ts'
 import type { Department, Ticket, TicketPriority, TicketStatus, Viewer } from './ticket.ts'
 
@@ -47,9 +48,9 @@ const PRIORITY_SCORES: Record<TicketPriority, number> = {
 }
 
 function matchesScope(ticket: Ticket, scope: TicketScope, viewer: Viewer): boolean {
-  if (scope === 'sent') return ticket.requesterName === viewer.name
+  if (scope === 'sent') return isRequester(ticket, viewer)
   if (scope === 'received') return belongsToDepartment(viewer, ticket.toDepartment)
-  if (scope === 'assigned') return ticket.assigneeName === viewer.name
+  if (scope === 'assigned') return isAssignee(ticket, viewer)
   return true
 }
 

@@ -1,3 +1,4 @@
+import { Controller, useForm } from 'react-hook-form'
 import { useMemo, useState } from 'react'
 import { SakugaTextField } from '../sakuga/SakugaTextField.tsx'
 import { SakugaTabs } from '../sakuga/SakugaTabs.tsx'
@@ -135,20 +136,22 @@ function describeActiveFilters(filters: TicketFiltersState): ActiveChip[] {
 }
 
 export function TicketFilters({ filters, onChange, onReset, onExportCsv, exportDisabled, isExporting }: TicketFiltersProps) {
-  const { members } = useMemberDirectory()
-  const assigneeOptions = [
-    { value: ANY_ASSIGNEE_VALUE, label: 'Mọi người xử lý' },
-    ...members.map((member) => ({ value: member.name, label: member.name })),
-  ]
+  const { control, setValue, getValues } = useForm<TicketFiltersState>({ values: filters })
   const chips = describeActiveFilters(filters)
   const advancedCount = chips.filter((chip) => chip.key !== 'query').length
   const [advancedOpen, setAdvancedOpen] = useState(advancedCount > 0)
-  const { departments } = useDepartmentDirectory()
+  const { members, error: membersError, refetch: refetchMembers } = useMemberDirectory(advancedOpen)
+  const assigneeOptions = [
+    { value: ANY_ASSIGNEE_VALUE, label: 'Mọi người xử lý' },
+    ...[...new Set(members.map((member) => member.name))].map((name) => ({ value: name, label: name })),
+  ]
+  const { departments, error: departmentsError, refetch: refetchDepartments } = useDepartmentDirectory(advancedOpen)
   const toDepartmentOptions = useMemo(() => buildDepartmentOptions('Mọi phòng ban tiếp nhận', departments), [departments])
   const fromDepartmentOptions = useMemo(() => buildDepartmentOptions('Mọi phòng ban gửi', departments), [departments])
 
   function update<Key extends keyof TicketFiltersState>(key: Key, value: TicketFiltersState[Key]) {
-    onChange({ ...filters, [key]: value })
+    setValue<keyof TicketFiltersState>(key, value)
+    onChange(getValues())
   }
 
   const scopeButtons = (
@@ -186,25 +189,29 @@ export function TicketFilters({ filters, onChange, onReset, onExportCsv, exportD
         </Button>
       </div>
 
-      <div className="grid items-center gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_14rem]">
-        <SakugaTextField
-          label="Tìm yêu cầu"
-          type="search"
-          name="query"
-          placeholder="Tìm mã, tiêu đề, người gửi..."
-          value={filters.query}
-          onChange={(query) => update('query', query)}
-          fallback={
-            <input
-              type="search"
-              aria-label="Tìm theo mã, tiêu đề, người gửi, người xử lý, phòng ban hoặc nội dung"
-              placeholder="Tìm mã, tiêu đề, người gửi, người xử lý, phòng ban, nội dung..."
-              value={filters.query}
-              onChange={(event) => update('query', event.target.value)}
-              className={CONTROL_CLASS}
-            />
-          }
-        />
+      <div className="grid items-center gap-2.5 sm:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto_14rem]">
+        <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+        <Controller name="query" control={control} render={({ field }) => (
+          <SakugaTextField
+            label="Tìm yêu cầu"
+            type="search"
+            name="query"
+            placeholder="Tìm mã, tiêu đề, người gửi..."
+            value={field.value}
+            onChange={(query) => update('query', query)}
+            fallback={
+              <input
+                type="search"
+                aria-label="Tìm theo mã, tiêu đề, người gửi, người xử lý, phòng ban hoặc nội dung"
+                placeholder="Tìm mã, tiêu đề, người gửi, người xử lý, phòng ban, nội dung..."
+                value={field.value}
+                onChange={(event) => update('query', event.target.value)}
+                className={CONTROL_CLASS}
+              />
+            }
+          />
+        )} />
+        </div>
         <Button
           variant="secondary"
           aria-expanded={advancedOpen}
@@ -213,63 +220,89 @@ export function TicketFilters({ filters, onChange, onReset, onExportCsv, exportD
         >
           Bộ lọc nâng cao{advancedCount > 0 ? ` (${advancedCount})` : ''}
         </Button>
-        <Select
-          ariaLabel="Sắp xếp danh sách"
-          value={filters.sort ?? 'updated_desc'}
-          options={SORT_OPTIONS}
-          onChange={(value) => update('sort', value)}
-        />
+        <Controller name="sort" control={control} render={({ field }) => (
+          <Select
+            ariaLabel="Sắp xếp danh sách"
+            value={field.value ?? 'updated_desc'}
+            options={SORT_OPTIONS}
+            onChange={(value) => update('sort', value)}
+          />
+        )} />
       </div>
 
       <div id="advanced-filters" hidden={!advancedOpen}>
+        {advancedOpen && (membersError || departmentsError) && (
+          <Button variant="secondary" size="sm" onClick={() => {
+            if (membersError) void refetchMembers()
+            if (departmentsError) void refetchDepartments()
+          }}>Thử tải lại danh sách bộ lọc</Button>
+        )}
         {advancedOpen && (
           <div className="grid gap-3 rounded-[12px] border border-line-strong bg-surface p-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <span className={FIELD_LABEL_CLASS}>Trạng thái</span>
-              <Select ariaLabel="Lọc theo trạng thái" value={filters.status} options={STATUS_OPTIONS} onChange={(value) => update('status', value)} />
+              <Controller name="status" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo trạng thái" value={field.value} options={STATUS_OPTIONS} onChange={(value) => update('status', value)} />
+              )} />
             </div>
             <div>
               <span className={FIELD_LABEL_CLASS}>Mức ưu tiên</span>
-              <Select ariaLabel="Lọc theo mức ưu tiên" value={filters.priority} options={PRIORITY_OPTIONS} onChange={(value) => update('priority', value)} />
+              <Controller name="priority" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo mức ưu tiên" value={field.value} options={PRIORITY_OPTIONS} onChange={(value) => update('priority', value)} />
+              )} />
             </div>
             <div>
               <span className={FIELD_LABEL_CLASS}>Phòng ban gửi</span>
-              <Select ariaLabel="Lọc theo phòng ban gửi" value={filters.fromDepartment ?? 'all'} options={fromDepartmentOptions} onChange={(value) => update('fromDepartment', value)} />
+              <Controller name="fromDepartment" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo phòng ban gửi" value={field.value ?? 'all'} options={fromDepartmentOptions} onChange={(value) => update('fromDepartment', value)} />
+              )} />
             </div>
             <div>
               <span className={FIELD_LABEL_CLASS}>Phòng ban tiếp nhận</span>
-              <Select ariaLabel="Lọc theo phòng ban xử lý" value={filters.department} options={toDepartmentOptions} onChange={(value) => update('department', value)} />
+              <Controller name="department" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo phòng ban xử lý" value={field.value} options={toDepartmentOptions} onChange={(value) => update('department', value)} />
+              )} />
             </div>
             <div>
               <span className={FIELD_LABEL_CLASS}>Thời hạn SLA</span>
-              <Select ariaLabel="Lọc theo thời hạn SLA" value={filters.due ?? 'all'} options={DUE_OPTIONS} onChange={(value) => update('due', value)} />
+              <Controller name="due" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo thời hạn SLA" value={field.value ?? 'all'} options={DUE_OPTIONS} onChange={(value) => update('due', value)} />
+              )} />
             </div>
             <div>
               <span className={FIELD_LABEL_CLASS}>Tình trạng phân công</span>
-              <Select ariaLabel="Lọc theo tình trạng phân công" value={filters.assignment ?? 'all'} options={ASSIGNMENT_OPTIONS} onChange={(value) => update('assignment', value)} />
+              <Controller name="assignment" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo tình trạng phân công" value={field.value ?? 'all'} options={ASSIGNMENT_OPTIONS} onChange={(value) => update('assignment', value)} />
+              )} />
             </div>
             <div className="sm:col-span-2 lg:col-span-1">
               <span className={FIELD_LABEL_CLASS}>Người xử lý</span>
-              <Select ariaLabel="Lọc theo người xử lý" value={filters.assigneeName ?? ANY_ASSIGNEE_VALUE} options={assigneeOptions} onChange={(value) => update('assigneeName', value)} />
+              <Controller name="assigneeName" control={control} render={({ field }) => (
+                <Select ariaLabel="Lọc theo người xử lý" value={field.value ?? ANY_ASSIGNEE_VALUE} options={assigneeOptions} onChange={(value) => update('assigneeName', value)} />
+              )} />
             </div>
             <div>
               <label htmlFor="ticket-created-from" className={FIELD_LABEL_CLASS}>Tạo từ ngày</label>
-              <DatePicker
-                id="ticket-created-from"
-                value={filters.createdFrom ?? ''}
-                max={filters.createdTo || undefined}
-                onChange={(value) => update('createdFrom', value)}
-              />
+              <Controller name="createdFrom" control={control} render={({ field }) => (
+                <DatePicker
+                  id="ticket-created-from"
+                  value={field.value ?? ''}
+                  max={filters.createdTo || undefined}
+                  onChange={(value) => update('createdFrom', value)}
+                />
+              )} />
             </div>
             <div>
               <label htmlFor="ticket-created-to" className={FIELD_LABEL_CLASS}>Tạo đến ngày</label>
-              <DatePicker
-                id="ticket-created-to"
-                value={filters.createdTo ?? ''}
-                min={filters.createdFrom || undefined}
-                onChange={(value) => update('createdTo', value)}
-                align="end"
-              />
+              <Controller name="createdTo" control={control} render={({ field }) => (
+                <DatePicker
+                  id="ticket-created-to"
+                  value={field.value ?? ''}
+                  min={filters.createdFrom || undefined}
+                  onChange={(value) => update('createdTo', value)}
+                  align="end"
+                />
+              )} />
             </div>
           </div>
         )}

@@ -1,7 +1,7 @@
 import { MongoServerError } from 'mongodb'
-import type { Collection, Db, Document } from 'mongodb'
+import type { Collection, Db, Document, Filter } from 'mongodb'
 import { ACTIVE_STATUSES, formatTicketCode, formatTicketPeriod, parseTicketCode } from '@vtdesk/domain'
-import type { Department, Ticket, TicketAssignmentChange, TicketAttachment, TicketComment, TicketPriority, TicketStatus, TicketStatusChange } from '@vtdesk/domain'
+import type { Department, Ticket, TicketAssignmentChange, TicketAttachment, TicketComment, TicketPriority, TicketStatus, TicketStatusChange, TicketSummary, Viewer } from '@vtdesk/domain'
 import {
   COLLECTION_NAMES,
   type AuditLogDocument,
@@ -16,7 +16,7 @@ import {
   type TicketDocument,
   type TicketEmbeddedAttachment,
 } from '../db/schema.ts'
-import { buildTicketFilter, buildTicketSortStages } from './ticketQueryBuilder.ts'
+import { buildInboxFilter, buildTicketFilter, buildTicketSortStages, participantFilter } from './ticketQueryBuilder.ts'
 import type {
   DbAuditLog,
   DbDefaultSla,
@@ -39,6 +39,7 @@ import type {
   TicketPageRequest,
   TicketPageResult,
   TicketQuery,
+  TicketSummaryOptions,
 } from './interfaces.ts'
 
 // MongoDB repository implementing ticket lifecycle persistence and embedded document aggregation
@@ -107,6 +108,44 @@ export class MongoTicketRepository implements ITicketRepository {
     return docs.map((doc) => this.mapDocumentToTicket(doc))
   }
 
+  async findSummaries(query: TicketQuery, options: TicketSummaryOptions = {}): Promise<TicketSummary[]> {
+    const filter = buildTicketFilter(query)
+    const { eitherDepartment, receivingDepartment, sorted } = options
+    const cursor = this.collection.find({
+      ...filter,
+      ...(receivingDepartment && { toDepartment: receivingDepartment }),
+      ...(eitherDepartment && { $or: [{ fromDepartment: eitherDepartment }, { toDepartment: eitherDepartment }] }),
+    }).project<TicketDocument>({
+      code: 1, title: 1, priority: 1, status: 1, requesterName: 1, requesterId: 1, assigneeName: 1, assigneeId: 1,
+      fromDepartment: 1, toDepartment: 1, createdAt: 1, updatedAt: 1, dueDate: 1, rating: 1, cancelReason: 1,
+      'statusHistory.status': 1, 'statusHistory.at': 1,
+    })
+    if (sorted) cursor.sort({ updatedAt: -1, _id: 1 })
+    const docs = await cursor.toArray()
+    return docs.map((doc) => ({
+      id: doc._id, code: doc.code, title: doc.title,
+      priority: doc.priority as TicketPriority, status: doc.status as TicketStatus,
+      requesterName: doc.requesterName, requesterId: doc.requesterId,
+      assigneeName: doc.assigneeName ?? undefined, assigneeId: doc.assigneeId,
+      fromDepartment: doc.fromDepartment as Department, toDepartment: doc.toDepartment as Department,
+      createdAt: doc.createdAt, updatedAt: doc.updatedAt, dueDate: doc.dueDate ?? undefined,
+      rating: doc.rating ?? undefined, cancelReason: doc.cancelReason ?? undefined,
+      statusHistory: doc.statusHistory?.map(({ status, at }) => ({ status: status as TicketStatus, at })),
+    }))
+  }
+
+  async countWaitingOnViewer(viewer: Viewer): Promise<number> {
+    return this.collection.countDocuments(buildInboxFilter(viewer))
+  }
+
+  async countActiveForAssignee(assignee: Pick<DbMember, 'id' | 'name'>, department: string): Promise<number> {
+    return this.collection.countDocuments({
+      ...participantFilter(assignee, 'assigneeName', 'assigneeId'),
+      toDepartment: department,
+      status: { $in: [...ACTIVE_STATUSES] },
+    })
+  }
+
   async countInvolvingMember(memberName: string): Promise<number> {
     return this.collection.countDocuments({ $or: [{ requesterName: memberName }, { assigneeName: memberName }] })
   }
@@ -138,6 +177,8 @@ export class MongoTicketRepository implements ITicketRepository {
       priority: ticket.priority,
       status: ticket.status,
       requesterName: ticket.requesterName,
+      ...(ticket.requesterId && { requesterId: ticket.requesterId }),
+      ...(ticket.assigneeId && { assigneeId: ticket.assigneeId }),
       fromDepartment: ticket.fromDepartment,
       toDepartment: ticket.toDepartment,
       assigneeName: ticket.assigneeName ?? null,
@@ -275,6 +316,8 @@ export class MongoTicketRepository implements ITicketRepository {
       priority: doc.priority as TicketPriority,
       status: doc.status as TicketStatus,
       requesterName: doc.requesterName,
+      ...(doc.requesterId && { requesterId: doc.requesterId }),
+      ...(doc.assigneeId && { assigneeId: doc.assigneeId }),
       fromDepartment: doc.fromDepartment as Department,
       toDepartment: doc.toDepartment as Department,
       assigneeName: doc.assigneeName ?? undefined,
@@ -298,6 +341,19 @@ export class MongoMemberRepository implements IMemberRepository {
 
   constructor(db: Db) {
     this.collection = db.collection<MemberDocument>(COLLECTION_NAMES.MEMBERS)
+  }
+
+  async findByIds(ids: readonly string[]): Promise<DbMember[]> {
+    if (!ids.length) return []
+    const docs = await this.collection.find({ _id: { $in: [...ids] } }).toArray()
+    return docs.map((doc) => this.mapDocumentToMember(doc))
+  }
+
+  async findAvatarsByIds(ids: readonly string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map()
+    const avatars = await this.collection.find({ _id: { $in: [...ids] }, avatarAttachmentId: { $type: 'string' } })
+      .project<{ _id: string; avatarAttachmentId: string }>({ avatarAttachmentId: 1 }).toArray()
+    return new Map(avatars.map(({ _id, avatarAttachmentId }) => [_id, avatarAttachmentId]))
   }
 
   async findById(id: string): Promise<DbMember | null> {
@@ -413,6 +469,18 @@ export class MongoDepartmentRepository implements IDepartmentRepository {
   async findCodePrefix(name: string): Promise<string | null> {
     const doc = await this.collection.findOne({ name })
     return doc ? doc.codePrefix : null
+  }
+
+  async createMany(departments: readonly DepartmentWithPrefix[]): Promise<void> {
+    if (!departments.length) return
+    const createdAt = new Date()
+    await this.collection.bulkWrite(departments.map(({ name, codePrefix }) => ({
+      updateOne: {
+        filter: { name },
+        update: { $setOnInsert: { _id: name, name, codePrefix, createdAt } },
+        upsert: true,
+      },
+    })))
   }
 
   async create(name: string, codePrefix: string): Promise<void> {
@@ -561,8 +629,13 @@ export class MongoNotificationRepository implements INotificationRepository {
     this.collection = db.collection<NotificationDocument>(COLLECTION_NAMES.NOTIFICATIONS)
   }
 
-  async findByRecipient(recipientUsername: string): Promise<DbNotification[]> {
-    const docs = await this.collection.find({ recipientUsername }).sort({ createdAt: -1 }).toArray()
+  private recipientFilter(recipientUsername: string, recipientId?: string): Filter<NotificationDocument> {
+    const legacy = { recipientUsername, recipientId: { $exists: false } }
+    return recipientId ? { $or: [{ recipientId }, legacy] } : legacy
+  }
+
+  async findByRecipient(recipientUsername: string, recipientId?: string): Promise<DbNotification[]> {
+    const docs = await this.collection.find(this.recipientFilter(recipientUsername, recipientId)).sort({ createdAt: -1 }).toArray()
     return docs.map((d) => this.mapDocumentToNotification(d))
   }
 
@@ -598,6 +671,7 @@ export class MongoNotificationRepository implements INotificationRepository {
     return {
       _id: notification.id,
       recipientUsername: notification.recipientUsername,
+      ...(notification.recipientId && { recipientId: notification.recipientId }),
       ticketId: notification.ticketId ?? null,
       type: notification.type,
       title: notification.title,
@@ -607,18 +681,20 @@ export class MongoNotificationRepository implements INotificationRepository {
     }
   }
 
-  async markAsRead(id: string): Promise<void> {
-    await this.collection.updateOne({ _id: id }, { $set: { isRead: true } })
+  async markAsRead(id: string, recipientUsername?: string, recipientId?: string): Promise<void> {
+    const owner = recipientUsername === undefined ? {} : this.recipientFilter(recipientUsername, recipientId)
+    await this.collection.updateOne({ _id: id, ...owner }, { $set: { isRead: true } })
   }
 
-  async markAllAsRead(recipientUsername: string): Promise<void> {
-    await this.collection.updateMany({ recipientUsername }, { $set: { isRead: true } })
+  async markAllAsRead(recipientUsername: string, recipientId?: string): Promise<void> {
+    await this.collection.updateMany(this.recipientFilter(recipientUsername, recipientId), { $set: { isRead: true } })
   }
 
   private mapDocumentToNotification(doc: NotificationDocument): DbNotification {
     return {
       id: doc._id,
       recipientUsername: doc.recipientUsername,
+      ...(doc.recipientId && { recipientId: doc.recipientId }),
       ticketId: doc.ticketId ?? undefined,
       type: doc.type,
       title: doc.title,
@@ -672,6 +748,14 @@ export class MongoDeviceTokenRepository implements IDeviceTokenRepository {
     this.collection = db.collection<DeviceTokenDocument>(COLLECTION_NAMES.DEVICE_TOKENS)
   }
 
+  async findByRecipients(memberIds: readonly string[], legacyUsernames: readonly string[]): Promise<DbDeviceToken[]> {
+    if (!memberIds.length && !legacyUsernames.length) return []
+    const docs = await this.collection.find({
+      $or: [{ memberId: { $in: [...memberIds] } }, { memberId: { $exists: false }, username: { $in: [...legacyUsernames] } }],
+    }).toArray()
+    return docs.map(({ _id, memberId, username, token, createdAt }) => ({ id: _id, memberId, username, token, createdAt }))
+  }
+
   async findByUsername(username: string): Promise<DbDeviceToken[]> {
     const docs = await this.collection.find({ username }).toArray()
     return docs.map((d) => ({
@@ -709,17 +793,17 @@ export class MongoDeviceTokenRepository implements IDeviceTokenRepository {
       {
         $setOnInsert: {
           _id: deviceToken.id,
-          username: deviceToken.username,
           token: deviceToken.token,
           createdAt: new Date(),
         },
+        $set: { username: deviceToken.username, ...(deviceToken.memberId && { memberId: deviceToken.memberId }) },
       },
       { upsert: true },
     )
   }
 
-  async deleteByToken(token: string): Promise<void> {
-    await this.collection.deleteOne({ token })
+  async deleteByToken(token: string, memberId?: string): Promise<void> {
+    await this.collection.deleteOne({ token, ...(memberId && { memberId }) })
   }
 
   async deleteByTokens(tokens: readonly string[]): Promise<void> {

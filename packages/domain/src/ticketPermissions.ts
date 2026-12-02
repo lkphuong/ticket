@@ -1,4 +1,5 @@
 import { belongsToDepartment } from './ticketDepartments.ts'
+import { isAssignee, isRequester } from './ticketVisibility.ts'
 import { isActiveTicket } from './ticket.ts'
 import type { Ticket, TicketStatus, Viewer } from './ticket.ts'
 
@@ -13,10 +14,6 @@ function isRequestingHead(ticket: Ticket, viewer: Viewer): boolean {
   return viewer.isDepartmentHead && belongsToDepartment(viewer, ticket.fromDepartment)
 }
 
-function isRequester(ticket: Ticket, viewer: Viewer): boolean {
-  return ticket.requesterName === viewer.name
-}
-
 // Administrative and executive supervisors possess read-only permissions across all tickets
 function withoutExecutive(viewer: Viewer, rule: () => boolean): boolean {
   return !viewer.isExecutive && !viewer.isAdmin && viewer.role !== 'admin' && rule()
@@ -29,7 +26,7 @@ export function canAssign(ticket: Ticket, viewer: Viewer): boolean {
 export function canUpdateProgress(ticket: Ticket, viewer: Viewer): boolean {
   return withoutExecutive(
     viewer,
-    () => isActiveTicket(ticket) && (ticket.assigneeName === viewer.name || isReceivingHead(ticket, viewer)),
+    () => isActiveTicket(ticket) && (isAssignee(ticket, viewer) || isReceivingHead(ticket, viewer)),
   )
 }
 
@@ -66,7 +63,7 @@ export function canEditPriority(ticket: Ticket, viewer: Viewer): boolean {
 export function canEditDueDate(ticket: Ticket, viewer: Viewer): boolean {
   return withoutExecutive(
     viewer,
-    () => isActiveTicket(ticket) && (isReceivingHead(ticket, viewer) || ticket.assigneeName === viewer.name),
+    () => isActiveTicket(ticket) && (isReceivingHead(ticket, viewer) || isAssignee(ticket, viewer)),
   )
 }
 

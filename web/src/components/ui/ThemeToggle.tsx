@@ -9,8 +9,19 @@ function readAppliedTheme(): Theme {
   return isTheme(applied) ? applied : 'light'
 }
 
-// Floats above every page; sits below modals (z-50) and toasts (z-60) and clears device safe areas
-export function ThemeToggle() {
+type ThemeTogglePlacement = 'floating' | 'inline'
+
+interface ThemeToggleProps {
+  // Floating pins the control to the screen corner for pages without a header; inline suits the app header
+  placement?: ThemeTogglePlacement
+}
+
+const FLOATING_CLASSES =
+  'fixed z-40 size-11 border border-line-strong bg-surface text-ink shadow-lift hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600'
+const INLINE_CLASSES = 'size-8 text-white/90 hover:bg-white/20 hover:text-white focus-visible:outline-white'
+
+// The floating placement sits below modals (z-50) and toasts (z-60) and clears device safe areas
+export function ThemeToggle({ placement = 'floating' }: ThemeToggleProps) {
   const [theme, setTheme] = useState<Theme>(readAppliedTheme)
   const next = toggleTheme(theme)
   const label = next === 'dark' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'
@@ -27,13 +38,16 @@ export function ThemeToggle() {
       aria-label={label}
       title={label}
       onClick={handleToggle}
-      style={{
-        right: 'max(1rem, env(safe-area-inset-right))',
-        bottom: 'max(1rem, env(safe-area-inset-bottom))',
-      }}
-      className="fixed z-40 inline-flex size-11 items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-lift transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 print:hidden"
+      style={
+        placement === 'floating'
+          ? { right: 'max(1rem, env(safe-area-inset-right))', bottom: 'max(1rem, env(safe-area-inset-bottom))' }
+          : undefined
+      }
+      className={`inline-flex items-center justify-center rounded-full transition-colors print:hidden ${
+        placement === 'floating' ? FLOATING_CLASSES : INLINE_CLASSES
+      }`}
     >
-      <Icon name={next === 'dark' ? 'moon' : 'sun'} className="size-5" />
+      <Icon name={next === 'dark' ? 'moon' : 'sun'} className={placement === 'floating' ? 'size-5' : 'size-4'} />
     </button>
   )
 }

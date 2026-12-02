@@ -11,6 +11,7 @@ import {
   toIsoDate,
 } from '../../lib/calendar.ts'
 import { SELECT_CLASS } from './controlStyles.ts'
+import { Icon } from './Icon.tsx'
 import { useDismissOnOutsideClick } from './useDismissOnOutsideClick.ts'
 
 const DAYS_PER_WEEK = 7
@@ -36,7 +37,7 @@ interface DatePickerProps {
 }
 
 const NAV_BUTTON_CLASS =
-  'rounded-[10px] px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-ash-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
+  'whitespace-nowrap rounded-[10px] px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-ash-200 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40'
 
 export function DatePicker({
   id,
@@ -138,14 +139,14 @@ export function DatePicker({
           className={`absolute left-0 z-20 mt-1 w-72 max-w-[calc(100vw-4rem)] rounded-[12px] border border-line-strong bg-surface p-3 shadow-lg ${align === 'end' ? 'sm:right-0 sm:left-auto' : ''}`}
         >
           <div className="mb-2 flex items-center justify-between">
-            <button type="button" className={NAV_BUTTON_CLASS} disabled={Boolean(min && focusedIso.slice(0, 7) <= min.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, -1))}>
-              Tháng trước
+            <button type="button" aria-label="Tháng trước" title="Tháng trước" className={NAV_BUTTON_CLASS} disabled={Boolean(min && focusedIso.slice(0, 7) <= min.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, -1))}>
+              <Icon name="chevronLeft" className="size-4" />
             </button>
-            <p aria-live="polite" className="text-sm font-semibold text-ink">
+            <p aria-live="polite" className="text-sm font-semibold whitespace-nowrap text-ink">
               {shownMonth}
             </p>
-            <button type="button" className={NAV_BUTTON_CLASS} disabled={Boolean(max && focusedIso.slice(0, 7) >= max.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, 1))}>
-              Tháng sau
+            <button type="button" aria-label="Tháng sau" title="Tháng sau" className={NAV_BUTTON_CLASS} disabled={Boolean(max && focusedIso.slice(0, 7) >= max.slice(0, 7))} onClick={() => focusDate(addMonths(focusedIso, 1))}>
+              <Icon name="chevronRight" className="size-4" />
             </button>
           </div>
           <div ref={gridRef} role="grid" onKeyDown={handleGridKeyDown} className="grid grid-cols-7 gap-0.5">
@@ -159,7 +160,7 @@ export function DatePicker({
               const isToday = cell.iso === todayIso
               const disabled = isDisabled(cell.iso)
               let tone = cell.inMonth ? 'text-ink hover:bg-accent-100' : 'text-ink-muted/60 hover:bg-ash-200'
-              if (isSelected) tone = 'bg-accent-600 font-semibold text-white hover:bg-accent-700'
+              if (isSelected) tone = 'bg-accent-600 font-semibold text-on-accent hover:bg-accent-700'
               else if (isToday) tone = `${tone} font-semibold ring-1 ring-inset ring-accent-600`
               return (
                 <button

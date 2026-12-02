@@ -1,10 +1,12 @@
 import type { NextFunction, Request, Response } from 'express'
 import type { SessionData, ISessionService } from '../auth/sessionService.ts'
-import type { IMemberRepository } from '../repositories/interfaces.ts'
+import { DirectoryUnavailableError, type MemberDirectoryService } from '../identity/memberDirectoryService.ts'
+import type { DbMember, IMemberRepository } from '../repositories/interfaces.ts'
 
 export interface AuthenticatedRequest extends Request {
   viewer?: SessionData
   sessionToken?: string
+  member?: DbMember
 }
 
 // Extracts session token from headers
@@ -21,7 +23,7 @@ function extractToken(req: Request): string | null {
 }
 
 // Factory constructing authentication verification middleware
-export function createAuthMiddleware(sessionService: ISessionService, memberRepo: IMemberRepository) {
+export function createAuthMiddleware(sessionService: ISessionService, memberRepo: IMemberRepository, directory?: MemberDirectoryService) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     const token = extractToken(req)
     if (!token) {
@@ -32,36 +34,45 @@ export function createAuthMiddleware(sessionService: ISessionService, memberRepo
       return
     }
 
-    const session = await sessionService.getSession(token)
-    if (!session) {
-      res.status(401).json({
-        error: 'Unauthorized',
-        message: 'Invalid or expired session token.',
-      })
-      return
-    }
+    try {
+      const session = await sessionService.getSession(token)
+      if (!session) {
+        res.status(401).json({ error: 'Unauthorized', message: 'Invalid or expired session token.' })
+        return
+      }
 
-    // Verify member is still active in database
-    const member = await memberRepo.findById(session.userId)
-    if (!member || !member.isActive) {
-      res.status(403).json({
-        error: 'Forbidden',
-        message: 'Account is deactivated or does not exist.',
-      })
-      return
+      const local = await memberRepo.findById(session.userId)
+      if (!local?.isActive) {
+        res.status(403).json({ error: 'Forbidden', message: 'Account is deactivated or does not exist.' })
+        return
+      }
+      const snapshot = await directory?.snapshot()
+      const person = snapshot?.byId.get(session.userId)
+      if (snapshot && !person) {
+        res.status(403).json({ error: 'Forbidden', message: 'Account is deactivated or does not exist.' })
+        return
+      }
+      const member: DbMember = person ? {
+        ...local, ...person, departments: [...person.departments], role: person.isDepartmentHead ? 'head' : 'staff',
+      } : local
+      req.member = member
+      req.viewer = {
+        ...session,
+        username: member.username,
+        name: member.name,
+        departments: member.departments,
+        role: member.role,
+        isDepartmentHead: member.isDepartmentHead,
+      }
+      req.sessionToken = token
+      next()
+    } catch (error) {
+      if (error instanceof DirectoryUnavailableError) {
+        res.status(503).json({ error: 'DirectoryUnavailable', message: error.message })
+      } else {
+        next(error)
+      }
     }
-
-    // Attach verified viewer and token to context; organisational fields come from the member so a transfer applies at once
-    req.viewer = {
-      ...session,
-      name: member.name,
-      departments: member.departments,
-      role: member.role,
-      isDepartmentHead: member.isDepartmentHead,
-    }
-    req.sessionToken = token
-
-    next()
   }
 }
 

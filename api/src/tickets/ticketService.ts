@@ -12,6 +12,8 @@ import {
   belongsToDepartment,
   deriveDepartmentCodePrefix,
   isActiveTicket,
+  isAssignee,
+  isRequester,
   resolveActorDepartment,
   REOPEN_MAX_DAYS,
   STATUS_LABELS,
@@ -27,6 +29,8 @@ import type {
   TicketStatus,
   Viewer,
 } from '@vtdesk/domain'
+import type { DepartmentSyncService } from '../identity/departmentSyncService.ts'
+import type { MemberDirectoryService } from '../identity/memberDirectoryService.ts'
 import type { ITicketStore } from '../repositories/interfaces.ts'
 import type { NotificationService, TicketDomainEvent } from '../notifications/notificationService.ts'
 import { ATTACHMENT_ID_PATTERN } from '../attachments/attachmentStorage.ts'
@@ -51,6 +55,7 @@ export interface CreateTicketInput {
 }
 
 export interface TicketCreator {
+  readonly userId?: string
   readonly username: string
   readonly name: string
   readonly departments: readonly string[]
@@ -87,6 +92,7 @@ const BYTES_PER_KB = 1024
 // Projects the acting member onto the domain viewer used by permission and validation rules
 function toViewer(creator: TicketCreator): Viewer {
   return {
+    id: creator.userId,
     name: creator.name,
     departments: [...creator.departments] as Department[],
     isDepartmentHead: creator.isDepartmentHead,
@@ -145,6 +151,8 @@ export class TicketService {
     private readonly store: ITicketStore,
     private readonly clock: () => Date = () => new Date(),
     private readonly notificationService?: NotificationService,
+    private readonly directory?: MemberDirectoryService,
+    private readonly departmentSync?: DepartmentSyncService,
   ) {}
 
   // Dispatches domain notification events safely without failing caller transaction
@@ -199,11 +207,25 @@ export class TicketService {
       throw new TicketValidationError('Dữ liệu yêu cầu không hợp lệ.', errors as Record<string, string>)
     }
 
+    const snapshot = await this.directory?.snapshot()
+    const destination = snapshot?.departments.find(({ name }) => name === domainInput.toDepartment)
+    if (snapshot && !destination) {
+      throw new TicketValidationError('Phòng ban tiếp nhận không còn hoạt động.', {
+        toDepartment: 'Vui lòng chọn phòng ban tiếp nhận đang hoạt động.',
+      })
+    }
+
     // 3. Guarantee atomic ID assignment under concurrent load
     const createdTicket = await this.mutex.runExclusive(async () => {
-      const codePrefix = (await this.store.departments.findCodePrefix(domainInput.toDepartment)) ?? deriveDepartmentCodePrefix(domainInput.toDepartment)
+      let codePrefix = await this.store.departments.findCodePrefix(domainInput.toDepartment)
+      if (!codePrefix && destination && this.departmentSync) {
+        await this.departmentSync.ensureDepartment(destination)
+        codePrefix = await this.store.departments.findCodePrefix(destination.name)
+      }
+      codePrefix ??= deriveDepartmentCodePrefix(domainInput.toDepartment)
       const code = await this.store.tickets.allocateCode(codePrefix, now)
       const newTicket = buildTicket(domainInput, domainViewer, { id: randomUUID(), code }, now)
+      if (creator.userId) newTicket.requesterId = creator.userId
       await this.store.tickets.save(newTicket)
       return newTicket
     })
@@ -212,13 +234,14 @@ export class TicketService {
       type: 'ticket_created',
       ticket: createdTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
     })
 
     return createdTicket
   }
 
   // Assigns a specialist from the receiving department to handle the ticket
-  async assignTicket(ticketId: string, assigneeName: string, creator: TicketCreator): Promise<Ticket> {
+  async assignTicket(ticketId: string, selection: { assigneeId?: string; assigneeName?: string } | string, creator: TicketCreator): Promise<Ticket> {
     const ticket = await this.store.tickets.findById(ticketId)
     if (!ticket) {
       throw new TicketNotFoundError()
@@ -237,8 +260,17 @@ export class TicketService {
     }
 
     // 3. Ensure designated assignee is an active member belonging to the receiving department
-    const candidates = await this.store.members.findByNames([assigneeName])
-    const targetMember = candidates.find((m) => belongsToDepartment(m, ticket.toDepartment) && m.isActive)
+    const { assigneeId, assigneeName: requestedName } = typeof selection === 'string' ? { assigneeName: selection } : selection
+    const directory = await this.directory?.snapshot()
+    const targetById = assigneeId && (directory
+      ? directory.byId.get(assigneeId)
+      : await this.store.members.findById(assigneeId))
+    const candidates = assigneeId
+      ? targetById && (!('isActive' in targetById) || targetById.isActive) ? [targetById] : []
+      : directory?.people.filter((member) => member.name === requestedName)
+        ?? (await this.store.members.findByNames(requestedName ? [requestedName] : [])).filter((member) => member.isActive)
+    const matches = candidates.filter((member) => belongsToDepartment(member, ticket.toDepartment))
+    const targetMember = matches.length === 1 ? matches[0] : undefined
     if (!targetMember) {
       throw new TicketValidationError('Người được giao phải là thành viên đang hoạt động của phòng tiếp nhận.', {
         assigneeName: 'Người được giao không thuộc phòng tiếp nhận hoặc đã bị khóa.',
@@ -250,6 +282,7 @@ export class TicketService {
     const actor = toActor(ticket, creator)
 
     // 4. Record handoff or initial assignment in history
+    const assigneeName = targetMember.name
     const history = ticket.assignmentHistory ? [...ticket.assignmentHistory] : []
     const assignmentEntry = ticket.assigneeName
       ? { from: ticket.assigneeName, to: assigneeName, at: timestamp, actor }
@@ -266,6 +299,7 @@ export class TicketService {
     const updatedTicket: Ticket = {
       ...ticket,
       assigneeName,
+      assigneeId: targetMember.id,
       status: nextStatus,
       assignmentHistory: history,
       statusHistory,
@@ -278,6 +312,7 @@ export class TicketService {
       type: 'ticket_assigned',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
     })
 
     return updatedTicket
@@ -378,7 +413,7 @@ export class TicketService {
     }
 
     // 1. Only assigned specialist may update progress
-    if (ticket.assigneeName !== creator.name) {
+    if (!isAssignee(ticket, toViewer(creator))) {
       throw new TicketAuthorizationError('Chỉ Chuyên viên được giao mới được cập nhật tiến độ Ticket.')
     }
 
@@ -462,6 +497,7 @@ export class TicketService {
         type: 'status_waiting',
         ticket: updatedTicket,
         actorUsername: creator.username,
+        actorId: creator.userId,
         reason: questionOrReason,
       })
     } else if (targetStatus === 'resolved') {
@@ -469,6 +505,7 @@ export class TicketService {
         type: 'status_resolved',
         ticket: updatedTicket,
         actorUsername: creator.username,
+        actorId: creator.userId,
       })
     }
 
@@ -520,7 +557,7 @@ export class TicketService {
     let updatedDueDate = ticket.dueDate
 
     // 3. If requester replies while ticket is waiting for feedback, transition back to in_progress
-    if (ticket.status === 'waiting' && creator.name === ticket.requesterName) {
+    if (ticket.status === 'waiting' && isRequester(ticket, domainViewer)) {
       nextStatus = 'in_progress'
 
       // Calculate calendar days paused and postpone due date
@@ -561,6 +598,7 @@ export class TicketService {
       type: 'comment_added',
       ticket: updatedTicket,
       commentAuthorUsername: creator.username,
+      actorId: creator.userId,
       body: comment.body,
     })
 
@@ -580,7 +618,7 @@ export class TicketService {
     }
 
     // 1. Only original requester may confirm resolution
-    if (ticket.requesterName !== creator.name) {
+    if (!isRequester(ticket, toViewer(creator))) {
       throw new TicketAuthorizationError('Chỉ người gửi yêu cầu mới có quyền nghiệm thu.')
     }
 
@@ -624,6 +662,7 @@ export class TicketService {
       type: 'result_confirmed',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
       rating,
     })
 
@@ -646,6 +685,7 @@ export class TicketService {
       type: 'result_approved',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
     })
 
     return updatedTicket
@@ -684,6 +724,7 @@ export class TicketService {
       type: 'approval_rejected',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
       reason: trimmedReason,
     })
 
@@ -721,7 +762,7 @@ export class TicketService {
     }
 
     // 1. Only original requester may request rework
-    if (ticket.requesterName !== creator.name) {
+    if (!isRequester(ticket, toViewer(creator))) {
       throw new TicketAuthorizationError('Chỉ người gửi yêu cầu mới có quyền yêu cầu làm lại.')
     }
 
@@ -766,6 +807,7 @@ export class TicketService {
       type: 'ticket_rework',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
       reason: trimmedReason,
     })
 
@@ -780,7 +822,7 @@ export class TicketService {
     }
 
     // 1. Only original requester may reopen closed tickets
-    if (ticket.requesterName !== creator.name) {
+    if (!isRequester(ticket, toViewer(creator))) {
       throw new TicketAuthorizationError('Chỉ người gửi yêu cầu mới có quyền mở lại.')
     }
 
@@ -846,6 +888,7 @@ export class TicketService {
       type: 'ticket_reopened',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
       reason: trimmedReason,
     })
 
@@ -906,6 +949,7 @@ export class TicketService {
       type: 'ticket_cancelled',
       ticket: updatedTicket,
       actorUsername: creator.username,
+      actorId: creator.userId,
       reason: trimmedReason,
     })
 

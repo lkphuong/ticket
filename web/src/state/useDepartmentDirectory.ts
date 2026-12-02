@@ -1,9 +1,17 @@
-import { useContext } from 'react'
-import { DepartmentDirectoryContext } from './departmentDirectoryContext.ts'
-import type { DepartmentDirectoryValue } from './departmentDirectoryContext.ts'
+import type { Department } from '../domain/ticket.ts'
+import { useQuery } from '@tanstack/react-query'
+import { apiClient } from '../lib/apiClient.ts'
+import { useAuth } from './useAuth.ts'
 
-export function useDepartmentDirectory(): DepartmentDirectoryValue {
-  const context = useContext(DepartmentDirectoryContext)
-  if (!context) throw new Error('useDepartmentDirectory must be used within a DepartmentDirectoryProvider')
-  return context
+const EMPTY_DEPARTMENTS: readonly Department[] = []
+
+export function useDepartmentDirectory(enabled = true) {
+  const { sessionScope, viewer } = useAuth()
+  const query = useQuery({
+    queryKey: ['private', sessionScope, 'departments'],
+    queryFn: ({ signal }) => apiClient.auth.getDepartments(signal),
+    enabled: enabled && Boolean(viewer),
+    staleTime: 60_000,
+  })
+  return { departments: (query.data?.departments as Department[] | undefined) ?? EMPTY_DEPARTMENTS, isLoading: query.isLoading, error: query.error, refetch: query.refetch }
 }

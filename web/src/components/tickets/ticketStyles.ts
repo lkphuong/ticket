@@ -24,7 +24,7 @@ export const PRIORITY_TONE_CLASSES: Record<TicketPriority, string> = {
   low: 'bg-surface text-ash-700',
   medium: 'bg-surface text-ink',
   high: 'bg-ochre-100 text-ochre-800',
-  urgent: 'bg-brick-500 text-white',
+  urgent: 'bg-brick-500 text-on-accent',
 }
 
 // Frames that carry status on a department tile

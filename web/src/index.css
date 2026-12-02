@@ -57,6 +57,9 @@
 
   --color-nav: #1f1715;
 
+  --color-on-accent: #ffffff;
+  --color-on-pop: #1f1715;
+
   --color-pop: #d9a441;
   --color-spark: #d8402a;
 
@@ -106,6 +109,9 @@
     --color-ash-700: #cdbfb6;
 
     --color-nav: #0d0908;
+
+    --color-on-accent: #1f1715;
+    --color-on-pop: #ffffff;
 
     --color-pop: #8a6a24;
     --color-spark: #ff8f78;
@@ -198,6 +204,7 @@ body {
   --color-accent-700: #8f2314;
   --color-brick-500: #c21b4d;
   --color-brick-700: #9a1239;
+  --color-on-accent: #ffffff;
   --color-pop: #d9a441;
   --color-spark: #d8402a;
   --color-ash-200: #e8e2db;
@@ -239,7 +246,7 @@ body {
   background-color: var(--color-accent-600);
   padding: 0.15rem 0.9rem 0.05rem;
   box-shadow: 4px 4px 0 var(--color-ink);
-  color: #fff;
+  color: var(--color-on-accent);
   font-family: var(--font-display);
   font-size: 1.75rem;
   letter-spacing: 0.04em;
@@ -252,7 +259,6 @@ body {
 }
 
 :root[data-theme='dark'] .chapter-title {
-  color: #1f1715;
   box-shadow: 4px 4px 0 var(--color-pop);
 }
 

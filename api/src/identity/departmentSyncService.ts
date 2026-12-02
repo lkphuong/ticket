@@ -1,5 +1,5 @@
 import { deriveDepartmentCodePrefix } from '@vtdesk/domain'
-import type { IDepartmentRepository } from '../repositories/interfaces.ts'
+import type { DepartmentWithPrefix, IDepartmentRepository } from '../repositories/interfaces.ts'
 import type { DirectoryDepartment, IIdentityProvider } from './identityProvider.ts'
 
 const CODE_PREFIX_PATTERN = /^[A-Z0-9]{2,8}$/
@@ -27,20 +27,34 @@ export class DepartmentSyncService {
 
   // Copies every department in operation; run at startup so pickers and reports list the full company
   async syncAll(): Promise<void> {
-    const directory = await this.identityProvider.listDepartments()
-    for (const department of directory) {
-      await this.ensureDepartment(department)
-    }
+    await this.ensureDepartments(await this.identityProvider.listDepartments())
   }
 
-  // Makes sure one department exists locally and returns its name
   async ensureDepartment(department: DirectoryDepartment): Promise<string> {
-    const existing = await this.departments.findAllWithPrefix()
-    if (existing.some((entry) => entry.name === department.name)) return department.name
-
-    const takenPrefixes = new Set(existing.map((entry) => entry.codePrefix))
-    await this.departments.create(department.name, this.pickFreePrefix(resolveCodePrefix(department), takenPrefixes))
+    await this.ensureDepartments([department])
     return department.name
+  }
+
+  async ensureDepartments(directory: readonly DirectoryDepartment[]): Promise<string[]> {
+    for (let attempt = 0; ; attempt++) {
+      const existing = await this.departments.findAllWithPrefix()
+      const names = new Set(existing.map(({ name }) => name))
+      const prefixes = new Set(existing.map(({ codePrefix }) => codePrefix))
+      const missing: DepartmentWithPrefix[] = []
+      for (const department of directory) {
+        if (names.has(department.name)) continue
+        const codePrefix = this.pickFreePrefix(resolveCodePrefix(department), prefixes)
+        missing.push({ name: department.name, codePrefix })
+        names.add(department.name)
+        prefixes.add(codePrefix)
+      }
+      try {
+        if (missing.length) await this.departments.createMany(missing)
+        return [...new Set(directory.map(({ name }) => name))]
+      } catch (error) {
+        if (attempt >= 4 || !(error && typeof error === 'object' && 'code' in error && error.code === 11000)) throw error
+      }
+    }
   }
 
   // Two departments must never share a ticket prefix, so a clash gets a numeric tail

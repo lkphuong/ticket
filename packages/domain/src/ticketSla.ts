@@ -1,5 +1,5 @@
 import { isActiveTicket } from './ticket.ts'
-import type { Ticket } from './ticket.ts'
+import type { TicketSummary } from './ticket.ts'
 
 export type SlaUrgency = 'overdue' | 'due_today' | 'due_soon' | 'on_track' | 'none' | 'completed'
 
@@ -20,12 +20,12 @@ function endOfDueDate(dueDate: string): number {
   return new Date(`${dueDate}T23:59:59.999Z`).getTime()
 }
 
-function isFinished(ticket: Ticket): boolean {
+function isFinished(ticket: TicketSummary): boolean {
   return ticket.status === 'closed' || ticket.status === 'resolved' || ticket.status === 'pending_approval'
 }
 
 // Work is complete when it was resolved; tickets closed without a recorded resolution use the closing moment
-export function getCompletedAt(ticket: Ticket): string | undefined {
+export function getCompletedAt(ticket: TicketSummary): string | undefined {
   const history = ticket.statusHistory ?? []
   const resolved = history.findLast((change) => change.status === 'resolved')
   const closed = history.findLast((change) => change.status === 'closed')
@@ -34,21 +34,21 @@ export function getCompletedAt(ticket: Ticket): string | undefined {
   return isFinished(ticket) ? ticket.updatedAt : undefined
 }
 
-function isFinishedLate(ticket: Ticket): boolean {
+function isFinishedLate(ticket: TicketSummary): boolean {
   if (!ticket.dueDate) return false
   const completedAt = getCompletedAt(ticket)
   return completedAt !== undefined && new Date(completedAt).getTime() > endOfDueDate(ticket.dueDate)
 }
 
 // Whether the ticket broke its deadline: still open past due, or finished after it. Cancelled tickets deliver nothing.
-export function hasMissedSla(ticket: Ticket, now: Date): boolean {
+export function hasMissedSla(ticket: TicketSummary, now: Date): boolean {
   if (ticket.cancelReason) return false
   if (isFinished(ticket)) return isFinishedLate(ticket)
   return calculateTicketSla(ticket, now).isOverdue
 }
 
 // Compares calendar date boundaries to determine remaining business days and overdue status
-export function calculateTicketSla(ticket: Ticket, now: Date): TicketSlaInfo {
+export function calculateTicketSla(ticket: TicketSummary, now: Date): TicketSlaInfo {
   if (ticket.cancelReason) {
     return {
       urgency: 'completed',

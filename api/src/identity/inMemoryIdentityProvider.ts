@@ -1,4 +1,5 @@
-import type { DirectoryAccount, DirectoryDepartment, IIdentityProvider } from './identityProvider.ts'
+import { isAccountEligible, orderedDepartments } from './identityProvider.ts'
+import type { CorporateDirectory, DirectoryAccount, DirectoryDepartment, IIdentityProvider } from './identityProvider.ts'
 
 // In-memory directory for isolated tests and local development without a corporate database
 export class InMemoryIdentityProvider implements IIdentityProvider {
@@ -16,6 +17,17 @@ export class InMemoryIdentityProvider implements IIdentityProvider {
 
   async listDepartments(): Promise<DirectoryDepartment[]> {
     return [...this.departments]
+  }
+
+  async readDirectory(headGroupCode: string): Promise<CorporateDirectory> {
+    return {
+      departments: await this.listDepartments(),
+      people: this.accounts.filter(isAccountEligible).flatMap((account) => {
+        const departments = orderedDepartments(account.departments).map(({ name }) => name)
+        if (!departments.length) return []
+        return [{ id: account.id, employeeCode: account.code, username: account.sale.toLowerCase(), name: account.name, departments, isDepartmentHead: account.groupCodes.includes(headGroupCode) }]
+      }),
+    }
   }
 
   // Replaces one account so a test can lock it, regroup it or move it to another department

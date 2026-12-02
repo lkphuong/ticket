@@ -1,16 +1,24 @@
 import { belongsToDepartment } from './ticketDepartments.ts'
-import type { Ticket, Viewer } from './ticket.ts'
+import type { Ticket, TicketSummary, Viewer } from './ticket.ts'
 
-function isInvolved(ticket: Ticket, viewer: Viewer): boolean {
-  return ticket.requesterName === viewer.name || ticket.assigneeName === viewer.name
+export function isRequester(ticket: TicketSummary, viewer: Pick<Viewer, 'id' | 'name'>): boolean {
+  return ticket.requesterId ? ticket.requesterId === viewer.id : ticket.requesterName === viewer.name
 }
 
-function isDepartmentTicket(ticket: Ticket, viewer: Viewer): boolean {
+export function isAssignee(ticket: TicketSummary, viewer: Pick<Viewer, 'id' | 'name'>): boolean {
+  return ticket.assigneeId ? ticket.assigneeId === viewer.id : ticket.assigneeName === viewer.name
+}
+
+function isInvolved(ticket: TicketSummary, viewer: Viewer): boolean {
+  return isRequester(ticket, viewer) || isAssignee(ticket, viewer)
+}
+
+function isDepartmentTicket(ticket: TicketSummary, viewer: Viewer): boolean {
   return belongsToDepartment(viewer, ticket.fromDepartment) || belongsToDepartment(viewer, ticket.toDepartment)
 }
 
 // Staff see tickets they raised or handle; heads add every ticket sent or received by their department; admins view all
-export function canViewTicket(ticket: Ticket, viewer: Viewer): boolean {
+export function canViewTicket(ticket: TicketSummary, viewer: Viewer): boolean {
   if (viewer.isExecutive || viewer.isAdmin || viewer.role === 'admin') return true
   if (isInvolved(ticket, viewer)) return true
   return viewer.isDepartmentHead && isDepartmentTicket(ticket, viewer)

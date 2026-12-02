@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
-import { TicketsLoadGate } from './components/tickets/TicketsLoadGate.tsx'
+import { ErrorState } from './components/ui/ErrorState.tsx'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { ThemeToggle } from './components/ui/ThemeToggle.tsx'
 import { ToastProvider } from './lib/ToastProvider.tsx'
@@ -9,22 +9,26 @@ import { NewTicketPage } from './pages/NewTicketPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { TicketDetailPage } from './pages/TicketDetailPage.tsx'
 import { TicketListPage } from './pages/TicketListPage.tsx'
-import { DepartmentDirectoryProvider } from './state/DepartmentDirectoryProvider.tsx'
-import { MemberDirectoryProvider } from './state/MemberDirectoryProvider.tsx'
 import { TicketsProvider } from './state/TicketsProvider.tsx'
 import { useAuth } from './state/useAuth.ts'
+
+// The signed-in shell carries its own toggle in the header, so the floating one only serves loading, error and sign-in screens
+function FloatingThemeToggle() {
+  const { viewer, isLoading, error } = useAuth()
+  return !viewer || isLoading || error ? <ThemeToggle /> : null
+}
 
 export default function App() {
   return (
     <>
       <AppContent />
-      <ThemeToggle />
+      <FloatingThemeToggle />
     </>
   )
 }
 
 function AppContent() {
-  const { viewer, isLoading } = useAuth()
+  const { viewer, isLoading, error, refreshViewer } = useAuth()
 
   if (isLoading) {
     return (
@@ -34,26 +38,26 @@ function AppContent() {
     )
   }
 
+  if (error) {
+    return <ErrorState title="Không tải được thông tin tài khoản" description={error} onRetry={() => void refreshViewer()} />
+  }
+
   return (
     <ToastProvider>
       {!viewer ? (
         <LoginPage />
       ) : (
-          <DepartmentDirectoryProvider>
-          <MemberDirectoryProvider>
-          <TicketsProvider viewer={viewer}>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route index element={<TicketsLoadGate><DashboardPage /></TicketsLoadGate>} />
-                <Route path="tickets" element={<TicketListPage />} />
-                <Route path="tickets/new" element={<NewTicketPage />} />
-                <Route path="tickets/:ticketId" element={<TicketsLoadGate><TicketDetailPage /></TicketsLoadGate>} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Route>
-            </Routes>
-          </TicketsProvider>
-          </MemberDirectoryProvider>
-          </DepartmentDirectoryProvider>
+        <TicketsProvider viewer={viewer}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="tickets" element={<TicketListPage />} />
+              <Route path="tickets/new" element={<NewTicketPage />} />
+              <Route path="tickets/:ticketId" element={<TicketDetailPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </TicketsProvider>
       )}
     </ToastProvider>
   )

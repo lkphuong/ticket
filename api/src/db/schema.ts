@@ -89,6 +89,8 @@ export interface TicketDocument {
   priority: string
   status: string
   requesterName: string
+  requesterId?: string
+  assigneeId?: string
   fromDepartment: string
   toDepartment: string
   assigneeName?: string | null
@@ -141,6 +143,7 @@ export interface DefaultSlaDocument {
 export interface NotificationDocument {
   _id: string
   recipientUsername: string
+  recipientId?: string
   ticketId?: string | null
   type: string
   title: string
@@ -162,6 +165,7 @@ export interface AuditLogDocument {
 
 // Push notification registration document mapping device push tokens to user accounts
 export interface DeviceTokenDocument {
+  memberId?: string
   _id: string
   username: string
   token: string

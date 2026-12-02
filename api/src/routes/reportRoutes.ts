@@ -17,6 +17,7 @@ function toDomainViewer(viewerData?: AuthenticatedRequest['viewer']) {
     }
   }
   return {
+    id: viewerData.userId,
     name: viewerData.name,
     departments: [...viewerData.departments] as Department[],
     isDepartmentHead: viewerData.isDepartmentHead,

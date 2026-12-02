@@ -1,4 +1,5 @@
-import { belongsToDepartment } from '@vtdesk/domain'
+import type { DirectoryPerson } from '../identity/identityProvider.ts'
+import type { MemberDirectoryService } from '../identity/memberDirectoryService.ts'
 import type { Ticket } from '@vtdesk/domain'
 import type { DbNotification, ITicketStore } from '../repositories/interfaces.ts'
 import { collectDirectoryKeys, resolveRecipients } from './notificationRecipients.ts'
@@ -16,7 +17,7 @@ export class NoopNotificationChannel implements INotificationChannel {
   }
 }
 
-export type TicketDomainEvent =
+export type TicketDomainEvent = { readonly actorId?: string } & (
   | {
       type: 'ticket_created'
       ticket: Ticket
@@ -87,6 +88,7 @@ export type TicketDomainEvent =
       type: 'deadline_overdue'
       ticket: Ticket
     }
+)
 
 export class NotificationService {
   constructor(
@@ -94,6 +96,7 @@ export class NotificationService {
     private readonly channel: INotificationChannel = new NoopNotificationChannel(),
     private readonly clock: () => Date = () => new Date(),
     private readonly pushGateway?: IPushGateway,
+    private readonly directory?: MemberDirectoryService,
   ) {}
 
   // Dispatches one domain event into targeted recipient in-app notifications
@@ -112,6 +115,7 @@ export class NotificationService {
           (target): DbNotification => ({
             id: crypto.randomUUID(),
             recipientUsername: target.username,
+            ...(this.directory && target.memberId && { recipientId: target.memberId }),
             ticketId: event.ticket.id,
             type: event.type,
             title: target.title,
@@ -141,6 +145,7 @@ export class NotificationService {
           (target): DbNotification => ({
             id: crypto.randomUUID(),
             recipientUsername: target.username,
+            ...(this.directory && target.memberId && { recipientId: target.memberId }),
             type,
             title: target.title,
             body: target.body,
@@ -176,54 +181,91 @@ export class NotificationService {
 
   // Loads every member the events may address in two queries and exposes them for pure lookups
   private async loadDirectory(events: readonly TicketDomainEvent[]): Promise<MemberDirectory> {
-    const { names, departments } = collectDirectoryKeys(events)
-    const [membersByName, heads] = await Promise.all([
-      this.store.members.findByNames(names),
-      this.store.members.findHeads(departments),
+    if (this.directory) {
+      const snapshot = await this.directory.snapshot()
+      return {
+        findPerson: (name, id) => id ? snapshot.byId.get(id) : snapshot.byName.get(name),
+        findHeads: (department) => snapshot.headsByDepartment.get(department) ?? [],
+      }
+    }
+    const { names, ids, departments } = collectDirectoryKeys(events)
+    const [membersByName, membersById, heads] = await Promise.all([
+      this.store.members.findByNames(names), this.store.members.findByIds(ids), this.store.members.findHeads(departments),
     ])
+    const peopleById = new Map(membersById.map((person) => [person.id, person]))
+    const peopleByName = new Map<string, DirectoryPerson>()
+    for (const person of membersByName) {
+      if (!peopleByName.has(person.name)) peopleByName.set(person.name, person)
+    }
+    const wantedDepartments = new Set(departments)
+    const byDepartment = new Map<string, DirectoryPerson[]>()
+    for (const person of heads) {
+      if (!person.isDepartmentHead) continue
+      for (const department of person.departments) {
+        if (!wantedDepartments.has(department)) continue
+        const found = byDepartment.get(department) ?? []
+        found.push(person)
+        byDepartment.set(department, found)
+      }
+    }
     return {
-      findByName: (name) => membersByName.find((member) => member.name === name),
-      findHeads: (department) => heads.filter((member) => member.isDepartmentHead && belongsToDepartment(member, department)),
+      findPerson: (name, id) => id ? peopleById.get(id) : peopleByName.get(name),
+      findHeads: (department) => byDepartment.get(department) ?? [],
     }
   }
 
-  // Sends push messages to the registered devices of every recipient using one token lookup
   private async pushToDevices(notifications: readonly DbNotification[]): Promise<void> {
     if (!this.pushGateway) return
-    const usernames = [...new Set(notifications.map((item) => item.recipientUsername))]
-    const devices = await this.store.deviceTokens.findByUsernames(usernames)
-    const tokensByUsername = new Map<string, string[]>()
+    const gateway = this.pushGateway
+    const recipientKey = (id: string | undefined, username: string) => id ? `id:${id}` : `username:${username}`
+    const groups = new Map<string, DbNotification[]>()
+    for (const item of notifications) {
+      const key = recipientKey(item.recipientId, item.recipientUsername)
+      const group = groups.get(key) ?? []
+      group.push(item)
+      groups.set(key, group)
+    }
+    const memberIds = new Set<string>()
+    const legacyUsernames = new Set<string>()
+    for (const [item] of groups.values()) {
+      if (item.recipientId) memberIds.add(item.recipientId)
+      else legacyUsernames.add(item.recipientUsername)
+    }
+    const devices = await this.store.deviceTokens.findByRecipients([...memberIds], [...legacyUsernames])
+    const tokensByRecipient = new Map<string, string[]>()
     for (const device of devices) {
-      tokensByUsername.set(device.username, [...(tokensByUsername.get(device.username) ?? []), device.token])
+      const key = recipientKey(device.memberId, device.username)
+      const tokens = tokensByRecipient.get(key) ?? []
+      tokens.push(device.token)
+      tokensByRecipient.set(key, tokens)
     }
 
-    const invalidTokens: string[] = []
-    for (const item of notifications) {
-      const tokens = tokensByUsername.get(item.recipientUsername)
-      if (!tokens || tokens.length === 0) continue
-      try {
-        const pushResult = await this.pushGateway.sendToDevices(tokens, {
-          title: item.title,
-          body: item.body,
-          data: item.ticketId ? { ticketId: item.ticketId } : undefined,
-        })
-        invalidTokens.push(...(pushResult.invalidTokens ?? []))
-      } catch (pushErr: unknown) {
-        // Push delivery errors must only be logged contextually, preserving business flow
-        console.error('[NotificationService] Push delivery failed for recipient:', item.recipientUsername, {
-          notificationType: item.type,
-          ticketId: item.ticketId,
-          error: pushErr instanceof Error ? pushErr.message : String(pushErr),
-        })
+    const invalidTokens = new Set<string>()
+    const pending = groups.entries()
+    const worker = async () => {
+      for (const [key, items] of pending) {
+        const tokens = tokensByRecipient.get(key)
+        if (!tokens?.length) continue
+        for (const item of items) {
+          try {
+            const result = await gateway.sendToDevices(tokens, {
+              title: item.title,
+              body: item.body,
+              data: item.ticketId ? { ticketId: item.ticketId } : undefined,
+            })
+            for (const token of result.invalidTokens ?? []) invalidTokens.add(token)
+          } catch (error) {
+            console.error('[NotificationService] Push delivery failed', { type: item.type, notificationId: item.id, error })
+          }
+        }
       }
     }
-
-    // Prune rejected device tokens reported by the push provider in one delete
-    await this.store.deviceTokens.deleteByTokens(invalidTokens)
+    await Promise.all(Array.from({ length: Math.min(groups.size, 5) }, worker))
+    await this.store.deviceTokens.deleteByTokens([...invalidTokens])
   }
 
   // Registers a device push token for an authenticated user
-  async registerDeviceToken(username: string, token: string): Promise<void> {
+  async registerDeviceToken(username: string, token: string, memberId?: string): Promise<void> {
     const trimmed = token.trim()
     if (!trimmed) {
       throw new Error('Device token cannot be empty.')
@@ -232,17 +274,18 @@ export class NotificationService {
       id: crypto.randomUUID(),
       username,
       token: trimmed,
+      ...(this.directory && memberId && { memberId }),
       createdAt: this.clock(),
     })
   }
 
   // Removes a registered device token when revoked or user logs out
-  async unregisterDeviceToken(token: string): Promise<void> {
+  async unregisterDeviceToken(token: string, memberId?: string): Promise<void> {
     const trimmed = token.trim()
     if (!trimmed) {
       return
     }
-    await this.store.deviceTokens.deleteByToken(trimmed)
+    await this.store.deviceTokens.deleteByToken(trimmed, this.directory ? memberId : undefined)
   }
 
   // Retrieves registered device tokens for a given username
@@ -251,25 +294,20 @@ export class NotificationService {
     return items.map((i) => i.token)
   }
 
-  // Lists notifications strictly owned by the querying user
-  async listNotifications(username: string): Promise<DbNotification[]> {
-    const list = await this.store.notifications.findByRecipient(username)
-    return list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  private async legacyUsername(username: string): Promise<string> {
+    const snapshot = await this.directory?.snapshot()
+    return snapshot?.ambiguousUsernames.has(username) ? '' : username
   }
 
-  // Calculates unread notification count
-  async getUnreadCount(username: string): Promise<number> {
-    const list = await this.store.notifications.findByRecipient(username)
-    return list.filter((n) => !n.isRead).length
+  async listNotifications(username: string, memberId?: string): Promise<DbNotification[]> {
+    return this.store.notifications.findByRecipient(await this.legacyUsername(username), memberId)
   }
 
-  // Marks a specific notification as read
-  async markAsRead(id: string): Promise<void> {
-    await this.store.notifications.markAsRead(id)
+  async markAsRead(id: string, username?: string, memberId?: string): Promise<void> {
+    await this.store.notifications.markAsRead(id, username === undefined ? undefined : await this.legacyUsername(username), memberId)
   }
 
-  // Marks all notifications of a user as read
-  async markAllAsRead(username: string): Promise<void> {
-    await this.store.notifications.markAllAsRead(username)
+  async markAllAsRead(username: string, memberId?: string): Promise<void> {
+    await this.store.notifications.markAllAsRead(await this.legacyUsername(username), memberId)
   }
 }

@@ -28,9 +28,30 @@ export interface IIdentityProvider {
   findAccountsBySale(sale: string): Promise<DirectoryAccount[]>
   // Departments currently in operation
   listDepartments(): Promise<DirectoryDepartment[]>
+  readDirectory(headGroupCode: string): Promise<CorporateDirectory>
 }
 
 // An account may sign in only while it is active, unlocked and flagged as in service
 export function isAccountEligible(account: DirectoryAccount): boolean {
   return account.isActive && !account.isLocked && account.status === ACTIVE_DIRECTORY_STATUS
+}
+
+export interface DirectoryPerson {
+  readonly id: string
+  readonly employeeCode?: string
+  readonly username: string
+  readonly name: string
+  readonly departments: readonly string[]
+  readonly isDepartmentHead: boolean
+}
+
+export interface CorporateDirectory {
+  readonly people: DirectoryPerson[]
+  readonly departments: DirectoryDepartment[]
+}
+
+export function orderedDepartments(departments: readonly DirectoryDepartment[]): DirectoryDepartment[] {
+  return [...new Map(departments.map((department) => [department.code, department])).values()]
+    .filter(({ code, name }) => code && name)
+    .sort((left, right) => left.code.localeCompare(right.code))
 }

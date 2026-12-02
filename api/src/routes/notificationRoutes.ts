@@ -16,9 +16,9 @@ export function createNotificationRouter(
   // Retrieves personal notification feed and unread counter
   router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const username = req.viewer!.username
-      const notifications = await notificationService.listNotifications(username)
-      const unreadCount = await notificationService.getUnreadCount(username)
+      const { username, userId } = req.viewer!
+      const notifications = await notificationService.listNotifications(username, userId)
+      const unreadCount = notifications.reduce((count, notification) => count + Number(!notification.isRead), 0)
 
       res.status(200).json({
         notifications,
@@ -36,7 +36,7 @@ export function createNotificationRouter(
   router.patch('/read-all', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const username = req.viewer!.username
-      await notificationService.markAllAsRead(username)
+      await notificationService.markAllAsRead(username, req.viewer!.userId)
       res.status(200).json({ success: true })
     } catch (err: any) {
       res.status(500).json({
@@ -49,7 +49,7 @@ export function createNotificationRouter(
   // Marks a specific notification as read
   router.patch('/:id/read', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      await notificationService.markAsRead(req.params.id)
+      await notificationService.markAsRead(req.params.id, req.viewer!.username, req.viewer!.userId)
       res.status(200).json({ success: true })
     } catch (err: any) {
       res.status(500).json({
@@ -71,7 +71,7 @@ export function createNotificationRouter(
         return
       }
 
-      await notificationService.registerDeviceToken(req.viewer!.username, token.trim())
+      await notificationService.registerDeviceToken(req.viewer!.username, token.trim(), req.viewer!.userId)
       res.status(200).json({
         status: 'ok',
         message: 'Device token registered successfully.',
@@ -96,7 +96,7 @@ export function createNotificationRouter(
         return
       }
 
-      await notificationService.unregisterDeviceToken(token.trim())
+      await notificationService.unregisterDeviceToken(token.trim(), req.viewer!.userId)
       res.status(200).json({
         status: 'ok',
         message: 'Device token unregistered successfully.',

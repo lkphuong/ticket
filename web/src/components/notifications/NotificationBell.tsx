@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 // In-app notification bell with real-time unread counter, dropdown feed, and foreground push delivery
 
 import { useEffect, useRef, useState } from 'react'
@@ -12,7 +13,6 @@ import { useAuth } from '../../state/useAuth.ts'
 import { Button } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 
-const TRANSFER_APPROVED_TYPE = 'department_transfer_approved'
 const NOTIFICATION_POLL_INTERVAL_MS = 15000
 const HOME_PATH = '/'
 
@@ -23,56 +23,29 @@ interface NotificationBellProps {
 export function NotificationBell({ push }: NotificationBellProps) {
   const navigate = useNavigate()
   const { notify } = useToast()
-  const { refreshViewer } = useAuth()
+  const { sessionScope } = useAuth()
+  const client = useQueryClient()
+  const queryKey = ['private', sessionScope, 'notifications'] as const
+  const feed = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => apiClient.notifications.list(signal),
+    refetchInterval: NOTIFICATION_POLL_INTERVAL_MS,
+  })
+  const read = useMutation({
+    mutationFn: (id: string | null) => id ? apiClient.notifications.markRead(id) : apiClient.notifications.markAllRead(),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  })
+  const { notifications = [], unreadCount = 0 } = feed.data ?? {}
   const [isOpen, setIsOpen] = useState(false)
-  const [notifications, setNotifications] = useState<AppNotification[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  // Synchronizes notification feed and unread counter from the server
-  useEffect(() => {
-    let active = true
-    // Ids already seen, so only a transfer approval that arrives while the app is open refreshes the profile
-    const seenIds = new Set<string>()
-    const pollState = { isFirstPoll: true }
-    const poll = async () => {
-      try {
-        const res = await apiClient.notifications.list()
-        if (!active) return
-        const hasNewApproval = res.notifications.some((item) => item.type === TRANSFER_APPROVED_TYPE && !seenIds.has(item.id))
-        res.notifications.forEach((item) => seenIds.add(item.id))
-        setNotifications(res.notifications)
-        setUnreadCount(res.unreadCount)
-        if (hasNewApproval && !pollState.isFirstPoll) await refreshViewer()
-        pollState.isFirstPoll = false
-      } catch {
-        // Retain existing state on transient communication failure
-      }
-    }
-
-    void poll()
-    // Poll notifications periodically to reflect incoming alerts
-    const timer = setInterval(() => {
-      void poll()
-    }, NOTIFICATION_POLL_INTERVAL_MS)
-
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [refreshViewer])
-
-  // Surfaces pushes received while the tab is open and refreshes the feed
   useEffect(() => {
     if (!push.isEnabled) return
     return subscribeToForegroundPush((message) => {
       notify(`${message.title}: ${message.body}`, 'info')
-      void apiClient.notifications.list().then((res) => {
-        setNotifications(res.notifications)
-        setUnreadCount(res.unreadCount)
-      })
+      void client.invalidateQueries({ queryKey: ['private', sessionScope, 'notifications'] })
     })
-  }, [push.isEnabled, notify])
+  }, [push.isEnabled, notify, client, sessionScope])
 
   // Dismisses popover when clicking outside the panel container
   useEffect(() => {
@@ -91,9 +64,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
 
   async function handleMarkAllAsRead() {
     try {
-      await apiClient.notifications.markAllRead()
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
-      setUnreadCount(0)
+      await read.mutateAsync(null)
       notify('Đã đánh dấu tất cả thông báo là đã đọc.', 'info')
     } catch {
       notify('Không thể cập nhật trạng thái thông báo.', 'error')
@@ -103,9 +74,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
   async function handleNotificationClick(item: AppNotification) {
     if (!item.isRead) {
       try {
-        await apiClient.notifications.markRead(item.id)
-        setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)))
-        setUnreadCount((c) => Math.max(0, c - 1))
+        await read.mutateAsync(item.id)
       } catch {
         // Proceed with navigation regardless of read-state failure
       }
@@ -129,14 +98,14 @@ export function NotificationBell({ push }: NotificationBellProps) {
       >
         <Icon name="bell" className="size-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brick-700 px-1 text-[10px] font-bold text-white shadow-xs">
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brick-500 px-1 text-[10px] font-bold text-on-accent shadow-xs">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[12px] border border-line-strong bg-surface p-0 shadow-lift">
+        <div className="fixed inset-x-4 top-16 z-50 rounded-[12px] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80 border border-line-strong bg-surface p-0 shadow-lift">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-ink uppercase tracking-wider">Thông báo</span>
@@ -150,6 +119,7 @@ export function NotificationBell({ push }: NotificationBellProps) {
               <button
                 type="button"
                 onClick={handleMarkAllAsRead}
+                disabled={read.isPending}
                 className="text-xs font-medium text-accent-700 hover:underline"
               >
                 Đọc tất cả
@@ -172,7 +142,11 @@ export function NotificationBell({ push }: NotificationBellProps) {
           )}
 
           <div className="max-h-80 overflow-y-auto divide-y divide-line">
-            {notifications.length === 0 ? (
+            {feed.isPending ? (
+              <p className="px-4 py-8 text-center text-xs text-ink-muted">Đang tải thông báo...</p>
+            ) : !feed.data && feed.error ? (
+              <Button variant="secondary" size="sm" className="m-3" onClick={() => void feed.refetch()}>Thử tải lại thông báo</Button>
+            ) : notifications.length === 0 ? (
               <p className="px-4 py-8 text-center text-xs text-ink-muted">Không có thông báo nào.</p>
             ) : (
               notifications.map((item) => (

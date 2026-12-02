@@ -13,9 +13,9 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: `${RAISED_CLASSES} bg-accent-600 text-white hover:bg-accent-700`,
+  primary: `${RAISED_CLASSES} bg-accent-600 text-on-accent hover:bg-accent-700`,
   secondary: `${RAISED_CLASSES} bg-surface text-ink hover:bg-accent-100`,
-  danger: `${RAISED_CLASSES} bg-brick-500 text-white hover:bg-brick-700`,
+  danger: `${RAISED_CLASSES} bg-brick-500 text-on-accent hover:bg-brick-700`,
   ghost: 'border-transparent bg-transparent text-ink-muted hover:border-ink hover:bg-accent-100 hover:text-ink',
 }
 

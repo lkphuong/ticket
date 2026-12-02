@@ -95,6 +95,28 @@ describe('Attachment upload and download API', () => {
     expect(traversal.status).toBe(404)
   })
 
+  it('keeps the uploaded attachment on ticket creation and can fetch it from the detail response', async () => {
+    const uploaded = await upload('hồ sơ.png', 'image/png', PNG_BYTES)
+    expect(uploaded.status).toBe(201)
+    const attachment = uploaded.body.attachment
+    const authorization = { Authorization: `Bearer ${token}` }
+    const created = await request(app).post('/api/tickets').set(authorization).send({
+      title: 'Kiểm tra tệp đính kèm',
+      description: 'Mô tả chi tiết yêu cầu',
+      purpose: 'Phục vụ công việc',
+      expectedResult: 'Hoàn thành đúng hạn',
+      priority: 'medium',
+      toDepartment: 'Công nghệ thông tin',
+      attachments: [attachment],
+    })
+    expect(created.status).toBe(201)
+    const detail = await request(app).get(`/api/tickets/${created.body.ticket.id}`).set(authorization)
+    expect(detail.body.ticket.attachments[0]).toMatchObject({ id: attachment.id, name: 'hồ sơ.png' })
+    const file = await request(app).get(`/api/attachments/${attachment.id}`).set(authorization)
+    expect(file.status).toBe(200)
+    expect(Buffer.from(file.body).equals(PNG_BYTES)).toBe(true)
+  })
+
   it('should_reject_ticket_creation_when_attachment_id_is_malformed', async () => {
     const res = await request(app)
       .post('/api/tickets')

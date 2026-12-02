@@ -17,7 +17,9 @@ import type {
   Viewer,
 } from '@vtdesk/domain'
 import type { AuthenticatedRequest } from '../middleware/authMiddleware.ts'
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../http/pagination.ts'
+import { parsePageRequest } from '../http/pagination.ts'
+import { DirectoryUnavailableError } from '../identity/memberDirectoryService.ts'
+import { getTicketOverview } from '../reports/ticketOverview.ts'
 import type { ITicketStore } from '../repositories/interfaces.ts'
 import { TicketLimitExceededError } from '../tickets/ticketLimits.ts'
 import {
@@ -35,6 +37,7 @@ export function toDomainViewer(session: AuthenticatedRequest['viewer']): Viewer 
     throw new Error('Viewer session is required.')
   }
   return {
+    id: session.userId,
     name: session.name,
     departments: [...session.departments] as Department[],
     isDepartmentHead: session.isDepartmentHead,
@@ -61,7 +64,9 @@ function parseTicketFilters(query: Record<string, unknown>): TicketFilters {
 
 // Maps ticket service failures onto their HTTP status and response shape
 function respondTicketError(res: Response, err: unknown, fallbackMessage: string): void {
-  if (err instanceof TicketNotFoundError) {
+  if (err instanceof DirectoryUnavailableError) {
+    res.status(503).json({ error: 'DirectoryUnavailable', message: err.message })
+  } else if (err instanceof TicketNotFoundError) {
     res.status(404).json({ error: 'NotFound', message: err.message })
   } else if (err instanceof TicketAuthorizationError) {
     res.status(403).json({ error: 'Forbidden', message: err.message })
@@ -103,8 +108,7 @@ export function createTicketRouter(
   router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
       const viewer = toDomainViewer(req.viewer)
-      const page = Math.max(1, parseInt((req.query.page as string) || '1', 10))
-      const limit = Math.max(1, Math.min(MAX_PAGE_SIZE, parseInt((req.query.limit as string) || String(DEFAULT_PAGE_SIZE), 10)))
+      const { page, limit } = parsePageRequest(req.query)
 
       const { items, total } = await store.tickets.findPage(
         { viewer, filters: parseTicketFilters(req.query), now: new Date() },
@@ -140,6 +144,19 @@ export function createTicketRouter(
         error: 'InternalError',
         message: err.message || 'Unable to export tickets.',
       })
+    }
+  })
+
+  router.get('/overview', async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const viewer = toDomainViewer(req.viewer)
+      if (req.query.badge === '1') {
+        res.json({ waitingCount: await store.tickets.countWaitingOnViewer(viewer) })
+        return
+      }
+      res.json(await getTicketOverview(store.tickets, viewer, req.query, new Date()))
+    } catch (error) {
+      next(error)
     }
   })
 
@@ -191,13 +208,15 @@ export function createTicketRouter(
         return
       }
 
-      const { assigneeName } = req.body
-      if (!assigneeName) {
+      const { assigneeId, assigneeName } = req.body ?? {}
+      if ((assigneeId !== undefined && (typeof assigneeId !== 'string' || !assigneeId.trim())) ||
+          (assigneeId === undefined && (typeof assigneeName !== 'string' || !assigneeName.trim()))) {
         res.status(400).json({ error: 'ValidationError', message: 'Vui lòng chọn người được giao.' })
         return
       }
 
-      const ticket = await ticketService.assignTicket(req.params.id, assigneeName, member)
+      const ticket = await ticketService.assignTicket(req.params.id, assigneeId !== undefined
+        ? { assigneeId: assigneeId.trim() } : { assigneeName: assigneeName.trim() }, member)
       res.status(200).json({ ticket })
     } catch (err: unknown) {
       respondTicketError(res, err, 'Unable to assign ticket.')

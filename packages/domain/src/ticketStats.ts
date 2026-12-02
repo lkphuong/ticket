@@ -1,24 +1,24 @@
 import { DEPARTMENTS, TICKET_STATUSES, isActiveTicket, isTicketOverdue } from './ticket.ts'
 import { hasMissedSla } from './ticketSla.ts'
-import type { Department, Ticket, TicketStatus } from './ticket.ts'
+import type { Department, Ticket, TicketStatus, TicketSummary } from './ticket.ts'
 
 export interface DepartmentWorkload {
   department: Department
   tickets: Ticket[]
 }
 
-export function countByStatus(tickets: Ticket[]): Record<TicketStatus, number> {
+export function countByStatus(tickets: readonly TicketSummary[]): Record<TicketStatus, number> {
   const counts = Object.fromEntries(TICKET_STATUSES.map((status) => [status, 0])) as Record<TicketStatus, number>
   for (const ticket of tickets) counts[ticket.status] += 1
   return counts
 }
 
-export function countOverdue(tickets: Ticket[], now: Date): number {
+export function countOverdue(tickets: readonly TicketSummary[], now: Date): number {
   return tickets.filter((ticket) => isTicketOverdue(ticket, now)).length
 }
 
 // Calculates percentage of tickets delivered or on-track within defined SLA
-export function calculateSlaComplianceRate(tickets: Ticket[], now: Date): number {
+export function calculateSlaComplianceRate(tickets: readonly TicketSummary[], now: Date): number {
   const delivered = tickets.filter((ticket) => !ticket.cancelReason)
   if (delivered.length === 0) return 100
   const missedCount = delivered.filter((ticket) => hasMissedSla(ticket, now)).length
@@ -27,7 +27,7 @@ export function calculateSlaComplianceRate(tickets: Ticket[], now: Date): number
 }
 
 // Calculates mean requester satisfaction score from closed tickets
-export function calculateAverageRating(tickets: Ticket[]): number | null {
+export function calculateAverageRating(tickets: readonly TicketSummary[]): number | null {
   const rated = tickets.filter((ticket) => typeof ticket.rating === 'number' && ticket.rating > 0)
   if (rated.length === 0) return null
   const sum = rated.reduce((total, ticket) => total + (ticket.rating ?? 0), 0)

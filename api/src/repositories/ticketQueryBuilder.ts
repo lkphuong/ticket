@@ -12,11 +12,15 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+export function participantFilter(viewer: Pick<TicketQuery['viewer'], 'id' | 'name'>, name: 'requesterName' | 'assigneeName', id: 'requesterId' | 'assigneeId'): Filter<TicketDocument> {
+  const legacy = { [id]: null, [name]: viewer.name }
+  return viewer.id ? { $or: [{ [id]: viewer.id }, legacy] } : legacy
+}
+
 // Mirrors canViewTicket: staff see tickets they raised or handle, heads add their department, admins see everything
-function buildVisibilityClause(query: TicketQuery): Filter<TicketDocument> | null {
-  const { viewer } = query
+function buildVisibilityClause(viewer: TicketQuery['viewer']): Filter<TicketDocument> | null {
   if (viewer.isExecutive || viewer.isAdmin || viewer.role === 'admin') return null
-  const branches: Filter<TicketDocument>[] = [{ requesterName: viewer.name }, { assigneeName: viewer.name }]
+  const branches: Filter<TicketDocument>[] = [participantFilter(viewer, 'requesterName', 'requesterId'), participantFilter(viewer, 'assigneeName', 'assigneeId')]
   if (viewer.isDepartmentHead) {
     branches.push({ fromDepartment: { $in: viewer.departments } }, { toDepartment: { $in: viewer.departments } })
   }
@@ -26,9 +30,9 @@ function buildVisibilityClause(query: TicketQuery): Filter<TicketDocument> | nul
 function buildScopeClause(query: TicketQuery): Filter<TicketDocument> | null {
   const { scope } = query.filters
   const { viewer } = query
-  if (scope === 'sent') return { requesterName: viewer.name }
+  if (scope === 'sent') return participantFilter(viewer, 'requesterName', 'requesterId')
   if (scope === 'received') return { toDepartment: { $in: viewer.departments } }
-  if (scope === 'assigned') return { assigneeName: viewer.name }
+  if (scope === 'assigned') return participantFilter(viewer, 'assigneeName', 'assigneeId')
   return null
 }
 
@@ -62,9 +66,9 @@ function buildCreatedRangeClauses(from: string, to: string): Filter<TicketDocume
 function buildDueClause(due: string, now: Date): Filter<TicketDocument> | null {
   const today = now.toISOString().slice(0, ISO_DATE_LENGTH)
   const activeStatuses = { status: { $in: [...ACTIVE_STATUSES] } }
-  if (due === 'overdue') return { ...activeStatuses, dueDate: { $lt: today } }
+  if (due === 'overdue') return { ...activeStatuses, dueDate: { $gt: '', $lt: today } }
   if (due === 'due_today') return { ...activeStatuses, dueDate: today }
-  if (due === 'on_track') return { ...activeStatuses, $or: [{ dueDate: null }, { dueDate: { $gte: today } }] }
+  if (due === 'on_track') return { ...activeStatuses, $or: [{ dueDate: { $in: [null, ''] } }, { dueDate: { $gte: today } }] }
   return null
 }
 
@@ -78,7 +82,7 @@ function buildAssignmentClause(assignment: string): Filter<TicketDocument> | nul
 export function buildTicketFilter(query: TicketQuery): Filter<TicketDocument> {
   const { filters } = query
   const clauses: Array<Filter<TicketDocument> | null> = [
-    buildVisibilityClause(query),
+    buildVisibilityClause(query.viewer),
     buildScopeClause(query),
     buildTextClause(filters.query),
     filters.status !== 'all' ? { status: filters.status } : null,
@@ -92,6 +96,21 @@ export function buildTicketFilter(query: TicketQuery): Filter<TicketDocument> {
   ]
   const present = clauses.filter((clause): clause is Filter<TicketDocument> => clause !== null)
   return present.length > 0 ? { $and: present } : {}
+}
+
+export function buildInboxFilter(viewer: TicketQuery['viewer']): Filter<TicketDocument> {
+  const activeWork = ACTIVE_STATUSES.filter((status) => status !== 'waiting')
+  const branches: Filter<TicketDocument>[] = [
+    { ...participantFilter(viewer, 'requesterName', 'requesterId'), status: { $in: ['resolved', 'waiting'] } },
+    { ...participantFilter(viewer, 'assigneeName', 'assigneeId'), status: { $in: activeWork } },
+  ]
+  if (viewer.isDepartmentHead) {
+    branches.push(
+      { fromDepartment: { $in: viewer.departments }, status: 'pending_approval' },
+      { toDepartment: { $in: viewer.departments }, status: 'open', assigneeName: { $in: [null, ''] } },
+    )
+  }
+  return { $or: branches }
 }
 
 // Builds the aggregation stages that order tickets exactly like the domain sort, with the id as a stable tiebreaker

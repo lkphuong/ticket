@@ -8,6 +8,7 @@ import {
   ProfileValidationError,
   toUserProfile,
 } from '../auth/authService.ts'
+import { DirectoryUnavailableError } from '../identity/memberDirectoryService.ts'
 import type { AuthenticatedRequest } from '../middleware/authMiddleware.ts'
 import { createRateLimiter, resolveAccountIdentifierKey, resolveClientAddressKey } from '../middleware/rateLimiter.ts'
 
@@ -86,9 +87,9 @@ export function createAuthRouter(
   router.get('/departments', authMiddleware, async (_req: Request, res: Response): Promise<void> => {
     try {
       res.status(200).json({ departments: await authService.getDepartments() })
-    } catch {
-      res.status(500).json({
-        error: 'InternalError',
+    } catch (error) {
+      res.status(error instanceof DirectoryUnavailableError ? 503 : 500).json({
+        error: error instanceof DirectoryUnavailableError ? 'DirectoryUnavailable' : 'InternalError',
         message: 'Không thể tải danh sách phòng ban.',
       })
     }
@@ -100,7 +101,7 @@ export function createAuthRouter(
       return
     }
 
-    const member = await authService.getMember(req.viewer.userId)
+    const member = req.member
     if (!member) {
       res.status(200).json({
         user: req.viewer,
@@ -125,7 +126,7 @@ export function createAuthRouter(
         return
       }
       const updated = await authService.updateAvatar(req.viewer.userId, avatarAttachmentId)
-      res.status(200).json({ user: toUserProfile(updated) })
+      res.status(200).json({ user: toUserProfile({ ...updated, name: req.viewer.name, username: req.viewer.username, departments: [...req.viewer.departments], role: req.viewer.role, isDepartmentHead: req.viewer.isDepartmentHead }) })
     } catch (err) {
       if (err instanceof ProfileValidationError) {
         res.status(400).json({

@@ -87,9 +87,11 @@ export interface Ticket {
   priority: TicketPriority
   status: TicketStatus
   requesterName: string
+  requesterId?: string
   fromDepartment: Department
   toDepartment: Department
   assigneeName?: string
+  assigneeId?: string
   attachments: TicketAttachment[]
   // Requester satisfaction from 1 to 5, set when the requester confirms the result
   rating?: number
@@ -105,6 +107,15 @@ export interface Ticket {
   // Absent on tickets created before the timeline was introduced
   statusHistory?: TicketStatusChange[]
   assignmentHistory?: TicketAssignmentChange[]
+}
+
+export type TicketSummary = Omit<Ticket, 'description' | 'purpose' | 'expectedResult' | 'attachments' | 'comments' | 'assignmentHistory' | 'feedback'>
+
+export function summarizeTicket({
+  description: _description, purpose: _purpose, expectedResult: _expectedResult, attachments: _attachments,
+  comments: _comments, assignmentHistory: _assignmentHistory, feedback: _feedback, ...summary
+}: Ticket): TicketSummary {
+  return summary
 }
 
 export interface NewTicketInput {
@@ -134,11 +145,11 @@ export interface Viewer {
   avatarAttachmentId?: string
 }
 
-export function isActiveTicket(ticket: Ticket): boolean {
+export function isActiveTicket(ticket: Pick<Ticket, 'status'>): boolean {
   return ACTIVE_STATUSES.includes(ticket.status)
 }
 
-export function isTicketOverdue(ticket: Ticket, now: Date): boolean {
+export function isTicketOverdue(ticket: TicketSummary, now: Date): boolean {
   if (!ticket.dueDate || !isActiveTicket(ticket)) return false
   // A ticket is due until the end of its due date; ISO date strings compare chronologically, in UTC like the SLA labels
   return ticket.dueDate < now.toISOString().slice(0, 10)

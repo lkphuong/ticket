@@ -9,6 +9,7 @@ import { CatalogService } from './catalog/catalogService.ts'
 import { DepartmentSyncService } from './identity/departmentSyncService.ts'
 import { createDemoIdentityProvider } from './identity/demoDirectory.ts'
 import type { IIdentityProvider } from './identity/identityProvider.ts'
+import { MemberDirectoryService } from './identity/memberDirectoryService.ts'
 import { MssqlIdentityProvider } from './identity/mssqlIdentityProvider.ts'
 import { DepartmentTransferService } from './members/departmentTransferService.ts'
 import type { AppConfig } from './config/environment.ts'
@@ -37,6 +38,7 @@ export interface AppDependencies {
   readonly authService?: AuthService
   readonly catalogService?: CatalogService
   readonly identityProvider?: IIdentityProvider
+  readonly memberDirectory?: MemberDirectoryService
   readonly departmentTransferService?: DepartmentTransferService
   readonly pushGateway?: IPushGateway
   readonly notificationService?: NotificationService
@@ -66,6 +68,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   const sessionService = deps.sessionService ?? new MemorySessionService()
   const attachmentStorage = deps.attachmentStorage ?? new DiskAttachmentStorage(config.uploadDir)
   const identityProvider = deps.identityProvider ?? resolveIdentityProvider(config)
+  const directory = deps.memberDirectory ?? (config.mssql ? new MemberDirectoryService(identityProvider, store.members, config.headGroupCode) : undefined)
   const departmentSync = new DepartmentSyncService(store.departments, identityProvider)
   const authService = deps.authService ?? new AuthService(
       store.members,
@@ -73,17 +76,17 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
       identityProvider,
       departmentSync,
       store.departments,
-      { headGroupCode: config.headGroupCode },
+      { headGroupCode: config.headGroupCode, directory },
       attachmentStorage,
     )
   const catalogService = deps.catalogService ?? new CatalogService(store)
   const pushGateway = deps.pushGateway ?? new FirebasePushGateway()
-  const notificationService = deps.notificationService ?? new NotificationService(store, undefined, () => new Date(), pushGateway)
-  const departmentTransferService = deps.departmentTransferService ?? new DepartmentTransferService(store, notificationService)
+  const notificationService = deps.notificationService ?? new NotificationService(store, undefined, () => new Date(), pushGateway, directory)
+  const departmentTransferService = deps.departmentTransferService ?? new DepartmentTransferService(store, notificationService, undefined, directory)
   const deadlineService = deps.deadlineService ?? new DeadlineService(store, notificationService)
   const reportService = deps.reportService ?? new ReportService(store)
-  const ticketService = deps.ticketService ?? new TicketService(store, () => new Date(), notificationService)
-  const authMiddleware = createAuthMiddleware(sessionService, store.members)
+  const ticketService = deps.ticketService ?? new TicketService(store, () => new Date(), notificationService, directory, departmentSync)
+  const authMiddleware = createAuthMiddleware(sessionService, store.members, directory)
 
   app.use(createSecurityHeaders(config.nodeEnv === 'production'))
 
@@ -112,7 +115,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   })
 
   // Member directory for pickers and filters
-  app.use('/api/members', createMemberDirectoryRouter(store.members, authMiddleware))
+  app.use('/api/members', createMemberDirectoryRouter(store.members, authMiddleware, directory))
 
   // Department transfer requests and head approvals
   app.use('/api/department-transfers', createDepartmentTransferRouter(departmentTransferService, authMiddleware))

@@ -1,6 +1,7 @@
 import type { IAttachmentStorage } from '../attachments/attachmentStorage.ts'
 import type { DepartmentSyncService } from '../identity/departmentSyncService.ts'
-import { isAccountEligible } from '../identity/identityProvider.ts'
+import type { MemberDirectoryService } from '../identity/memberDirectoryService.ts'
+import { isAccountEligible, orderedDepartments } from '../identity/identityProvider.ts'
 import type { DirectoryAccount, DirectoryDepartment, IIdentityProvider } from '../identity/identityProvider.ts'
 import type { DbMember, IDepartmentRepository, IMemberRepository } from '../repositories/interfaces.ts'
 import { verifyPin } from './pinVerifier.ts'
@@ -27,6 +28,7 @@ export interface AuthSuccessResult {
 
 export interface AuthServiceOptions {
   readonly headGroupCode: string
+  readonly directory?: MemberDirectoryService
 }
 
 // Projects a member onto the fields a signed-in client may see
@@ -134,19 +136,16 @@ export class AuthService {
 
   // Every directory department is kept, ordered by directory code so the first one is a stable primary department
   private resolveDepartments(account: DirectoryAccount): DirectoryDepartment[] {
-    if (account.departments.length === 0) {
+    const departments = orderedDepartments(account.departments)
+    if (departments.length === 0) {
       throw new AccountNoDepartmentError()
     }
-    return [...account.departments].sort((left, right) => left.code.localeCompare(right.code))
+    return departments
   }
 
   // Makes sure each department exists locally and returns their names in primary-first order
   private async syncDepartments(account: DirectoryAccount): Promise<string[]> {
-    const names: string[] = []
-    for (const department of this.resolveDepartments(account)) {
-      names.push(await this.departmentSync.ensureDepartment(department))
-    }
-    return names
+    return this.departmentSync.ensureDepartments(this.resolveDepartments(account))
   }
 
   // Directory data wins; only the locally chosen avatar and creation time are carried over
@@ -154,8 +153,8 @@ export class AuthService {
     const username = account.sale.toLowerCase()
     const existing = await this.memberRepo.findById(account.id)
 
-    // A former holder of the same sale code would collide on the unique username
-    const staleHolder = await this.memberRepo.findByUsername(username)
+    // Demo accounts retain their original one-member-per-sale behavior.
+    const staleHolder = this.options.directory ? null : await this.memberRepo.findByUsername(username)
     if (staleHolder && staleHolder.id !== account.id) {
       await this.memberRepo.delete(staleHolder.id)
     }
@@ -220,6 +219,7 @@ export class AuthService {
 
   // Exposes the departments known to the app for pickers and filters
   async getDepartments(): Promise<string[]> {
-    return this.departmentRepo.findAll()
+    const snapshot = await this.options.directory?.snapshot()
+    return snapshot ? snapshot.departments.map(({ name }) => name) : this.departmentRepo.findAll()
   }
 }

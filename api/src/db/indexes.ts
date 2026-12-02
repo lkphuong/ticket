@@ -13,7 +13,7 @@ export async function ensureMongoIndexes(db: Db): Promise<string[]> {
 
   // Members collection indexes optimizing authentication lookups and department directory filtering
   const memberColl = db.collection(COLLECTION_NAMES.MEMBERS)
-  await memberColl.createIndex({ username: 1 }, { unique: true })
+  await memberColl.createIndex({ username: 1 })
   await memberColl.createIndex({ departments: 1 })
   await memberColl.createIndex({ role: 1 })
   await memberColl.createIndex({ isActive: 1 })
@@ -43,6 +43,8 @@ export async function ensureMongoIndexes(db: Db): Promise<string[]> {
   // Visibility branches of the list query each pair a participant key with the default sort field
   await ticketColl.createIndex({ requesterName: 1, updatedAt: -1 })
   await ticketColl.createIndex({ assigneeName: 1, updatedAt: -1 })
+  await ticketColl.createIndex({ requesterId: 1, updatedAt: -1 })
+  await ticketColl.createIndex({ assigneeId: 1, updatedAt: -1 })
   await ticketColl.createIndex({ toDepartment: 1, updatedAt: -1 })
   await ticketColl.createIndex({ fromDepartment: 1, updatedAt: -1 })
   // Deadline scan selects open tickets by status and due date
@@ -67,6 +69,7 @@ export async function ensureMongoIndexes(db: Db): Promise<string[]> {
   // Notification stream indexes optimizing unread badge queries and deduplication checks
   const notifColl = db.collection(COLLECTION_NAMES.NOTIFICATIONS)
   await notifColl.createIndex({ recipientUsername: 1, isRead: 1, createdAt: -1 })
+  await notifColl.createIndex({ recipientId: 1, createdAt: -1 })
   await notifColl.createIndex({ ticketId: 1, type: 1 })
   created.push('indexes:notifications')
 
@@ -81,6 +84,7 @@ export async function ensureMongoIndexes(db: Db): Promise<string[]> {
   const deviceColl = db.collection(COLLECTION_NAMES.DEVICE_TOKENS)
   await deviceColl.createIndex({ token: 1 }, { unique: true })
   await deviceColl.createIndex({ username: 1 })
+  await deviceColl.createIndex({ memberId: 1 })
   created.push('indexes:device_tokens')
 
   // Sessions are removed by MongoDB itself once expiresAt has passed

@@ -26,7 +26,7 @@ describe('GET /api/members/directory', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.members.length).toBeGreaterThan(0)
-    expect(Object.keys(res.body.members[0]).sort()).toEqual(['departments', 'isDepartmentHead', 'name', 'role', 'username'])
+    expect(Object.keys(res.body.members[0]).sort()).toEqual(['departments', 'id', 'isDepartmentHead', 'name', 'role', 'username'])
   })
 
   it('should_omit_inactive_members_when_listing_directory', async () => {

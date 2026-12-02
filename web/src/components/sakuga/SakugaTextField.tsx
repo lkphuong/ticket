@@ -46,15 +46,16 @@ export function SakugaTextField({ id, label, type, name, autoComplete = 'off', p
   useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
+    const input = element.shadowRoot?.querySelector('input') ?? element
     const handleInput = () => onChange(element.value)
     // The input lives in a shadow root, so the browser's implicit Enter submission never reaches the form
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Enter' && !event.isComposing) element.closest('form')?.requestSubmit()
     }
-    element.addEventListener('input', handleInput)
+    input.addEventListener('input', handleInput)
     element.addEventListener('keydown', handleKeyDown)
     return () => {
-      element.removeEventListener('input', handleInput)
+      input.removeEventListener('input', handleInput)
       element.removeEventListener('keydown', handleKeyDown)
     }
   }, [ready, onChange])

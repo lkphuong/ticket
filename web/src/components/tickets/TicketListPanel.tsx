@@ -1,4 +1,4 @@
-import type { Ticket, Viewer } from '../../domain/ticket.ts'
+import type { TicketSummary, Viewer } from '../../domain/ticket.ts'
 import { isWaitingOnViewer } from '../../lib/ticketInbox.ts'
 import { ButtonLink } from '../ui/ButtonLink.tsx'
 import { EmptyState } from '../ui/EmptyState.tsx'
@@ -9,7 +9,8 @@ interface TicketListPanelProps {
   title: string
   emptyTitle: string
   emptyDescription: string
-  tickets: Ticket[]
+  tickets: TicketSummary[]
+  total: number
   viewer: Viewer
   now: Date
 }
@@ -17,8 +18,8 @@ interface TicketListPanelProps {
 const PREVIEW_LIMIT = 6
 
 // A short preview of tickets with a link into the full filtered list
-export function TicketListPanel({ title, emptyTitle, emptyDescription, tickets, viewer, now }: TicketListPanelProps) {
-  const hiddenCount = tickets.length - PREVIEW_LIMIT
+export function TicketListPanel({ title, emptyTitle, emptyDescription, tickets, total, viewer, now }: TicketListPanelProps) {
+  const hiddenCount = total - PREVIEW_LIMIT
 
   return (
     <Panel title={title}>

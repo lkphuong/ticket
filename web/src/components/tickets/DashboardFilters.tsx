@@ -1,3 +1,4 @@
+import { Controller, useForm } from 'react-hook-form'
 import { useMemo } from 'react'
 import type { Department } from '../../domain/ticket.ts'
 import { ALL_PERIOD, MONTHS_IN_YEAR } from '../../lib/dashboardPeriod.ts'
@@ -20,6 +21,7 @@ interface DashboardFiltersProps {
 
 // Department, year and month selectors; the month only appears once a year is chosen because a month alone is ambiguous
 export function DashboardFilters({ filters, departments, years, onChange }: DashboardFiltersProps) {
+  const { control } = useForm<DashboardFilterState>({ values: filters })
   const departmentOptions = useMemo(
     () => [
       { value: ALL_DEPARTMENTS, label: 'Tất cả phòng ban' },
@@ -36,15 +38,21 @@ export function DashboardFilters({ filters, departments, years, onChange }: Dash
     <div className="flex flex-wrap items-center gap-2">
       {departments.length > 1 && (
         <div className="w-52">
-          <Select ariaLabel="Lọc theo phòng ban" value={filters.department} options={departmentOptions} onChange={(department) => onChange({ department })} />
+          <Controller name="department" control={control} render={({ field }) => (
+            <Select ariaLabel="Lọc theo phòng ban" value={field.value} options={departmentOptions} onChange={(department) => { field.onChange(department); onChange({ department }) }} />
+          )} />
         </div>
       )}
       <div className="w-36">
-        <Select ariaLabel="Lọc theo năm" value={filters.year} options={yearOptions} onChange={(year) => onChange({ year })} />
+        <Controller name="year" control={control} render={({ field }) => (
+          <Select ariaLabel="Lọc theo năm" value={field.value} options={yearOptions} onChange={(year) => { field.onChange(year); onChange({ year }) }} />
+        )} />
       </div>
       {filters.year !== ALL_PERIOD && (
         <div className="w-36">
-          <Select ariaLabel="Lọc theo tháng" value={filters.month} options={MONTH_OPTIONS} onChange={(month) => onChange({ month })} />
+          <Controller name="month" control={control} render={({ field }) => (
+            <Select ariaLabel="Lọc theo tháng" value={field.value} options={MONTH_OPTIONS} onChange={(month) => { field.onChange(month); onChange({ month }) }} />
+          )} />
         </div>
       )}
     </div>

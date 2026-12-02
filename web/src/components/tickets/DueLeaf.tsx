@@ -12,8 +12,8 @@ const NO_DATE_LABEL = '--'
 const LEAF_TONE_CLASSES: Record<SlaUrgency, { body: string; band: string }> = {
   overdue: { body: 'bg-ink text-surface border-ink', band: 'bg-ink text-surface border-surface/40' },
   due_today: { body: 'bg-ochre-500 text-ink border-ink', band: 'bg-ochre-500 text-ink border-ink/40' },
-  due_soon: { body: 'bg-surface text-ink border-ink', band: 'bg-accent-600 text-white border-white/50' },
-  on_track: { body: 'bg-surface text-ink border-line-strong', band: 'bg-accent-600 text-white border-white/50' },
+  due_soon: { body: 'bg-surface text-ink border-ink', band: 'bg-accent-600 text-on-accent border-on-accent/50' },
+  on_track: { body: 'bg-surface text-ink border-line-strong', band: 'bg-accent-600 text-on-accent border-on-accent/50' },
   completed: { body: 'bg-ash-200 text-ash-700 border-line-strong', band: 'bg-ash-700 text-surface border-surface/40' },
   none: { body: 'bg-ash-200 text-ash-700 border-line-strong', band: 'bg-ash-700 text-surface border-surface/40' },
 }
